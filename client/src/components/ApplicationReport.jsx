@@ -1,7 +1,7 @@
 import React from 'react';
 import { FileText } from 'lucide-react';
 import govtLogo from '../assets/govt_logo.png';
-import { formatDate } from '../utils/dateUtils';
+import { formatDate, formatDateTime } from '../utils/dateUtils';
 
 const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
   const s = data?.student;
@@ -32,6 +32,7 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
   };
 
   const eduHistory = parseEduHistory();
+  const printTimestamp = formatDateTime(new Date());
 
   // Determine active qualification type
   const getQualifyingType = () => {
@@ -81,10 +82,10 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
       </div>
 
       {/* Pages Container */}
-      <div className="max-w-[21cm] mx-auto print:max-w-full print:m-0">
+      <div className="max-w-[21cm] mx-auto print:max-w-[21cm] print:m-0 shadow-2xl print:shadow-none">
         
         {/* PAGE 1: BASIC DETAILS */}
-        <div className="p-[1.5cm] border border-slate-100 mb-8 print:mb-0 print:border-none print:p-0 page-break bg-white relative">
+        <div className="p-[1.5cm] border border-slate-100 mb-8 page-break bg-white relative">
           {/* Header */}
           <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-6">
             <img src={govtLogo} alt="Govt Logo" className="w-24 h-24 object-contain" />
@@ -162,10 +163,14 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
               </tbody>
             </table>
           </div>
+          <div className="print-footer border-t border-slate-200 mt-8 pt-4 flex justify-between text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+            <span>Generated on: {printTimestamp}</span>
+            <span>Page 1 / 4</span>
+          </div>
         </div>
 
         {/* PAGE 2: TABLES */}
-        <div className="p-[1.5cm] border border-slate-100 mb-8 print:mb-0 print:border-none print:p-0 page-break bg-white">
+        <div className="p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
           {/* Header (Repeated for every page to match official look) */}
           <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-6">
             <img src={govtLogo} alt="Govt Logo" className="w-20 h-20 object-contain" />
@@ -299,10 +304,14 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
               </tbody>
             </table>
           </div>
+          <div className="print-footer border-t border-slate-200 mt-8 pt-4 flex justify-between text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+            <span>Generated on: {printTimestamp}</span>
+            <span>Page 2 / 4</span>
+          </div>
         </div>
 
         {/* PAGE 3: ADDL INFO */}
-        <div className="p-[1.5cm] border border-slate-100 mb-8 print:mb-0 print:border-none print:p-0 page-break bg-white">
+        <div className="p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
           <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-10">
             <img src={govtLogo} alt="Govt Logo" className="w-20 h-20 object-contain" />
             <div className="text-center flex-1">
@@ -325,9 +334,13 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
               <span className="font-bold uppercase">{s.womens_choice || 'no'}</span>
             </div>
           </div>
+          <div className="print-footer border-t border-slate-200 mt-8 pt-4 flex justify-between text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+            <span>Generated on: {printTimestamp}</span>
+            <span>Page 3 / 4</span>
+          </div>
         </div>
         {/* PAGE 5: PAYMENT RECEIPT */}
-        <div className="p-[1.5cm] border border-slate-100 mb-8 print:mb-0 print:border-none print:p-0 page-break bg-white">
+        <div className="p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
           {/* Header */}
           <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-8">
             <img src={govtLogo} alt="Govt Logo" className="w-24 h-24 object-contain" />
@@ -378,17 +391,24 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
             generated receipt and requires no signature. All kinds of refunds will be processed only by The Office of Secretary, 
             POLYTECHNIC CENTRE, after notification in the POLYTECHNIC CENTRE portal.
           </div>
+          <div className="print-footer border-t border-slate-200 mt-8 pt-4 flex justify-between text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+            <span>Generated on: {printTimestamp}</span>
+            <span>Page 4 / 4</span>
+          </div>
         </div>
 
       </div>
 
       <style dangerouslySetInnerHTML={{ __html: `
         @media print {
+          @page {
+            size: A4;
+            margin: 0;
+          }
           body {
             background-color: white !important;
             margin: 0 !important;
             padding: 0 !important;
-            overflow: hidden !important;
           }
           nav, aside, footer, .print\\:hidden {
             display: none !important;
@@ -406,18 +426,50 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
             width: 100% !important;
           }
           .page-break {
-            page-break-after: always;
+            page-break-before: always;
             border: none !important;
             box-shadow: none !important;
             margin: 0 !important;
-            padding: 0 !important;
+            padding: 1.5cm !important;
             background: white !important;
-            /* Ensure the page box includes padding */
             box-sizing: border-box !important;
-            min-height: auto !important;
+            width: 100% !important;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: visible !important;
           }
-          .page-break:last-child {
-            page-break-after: auto !important;
+          /* First page doesn't need a break before it */
+          .page-break:first-child {
+            page-break-before: auto !important;
+          }
+          table {
+            page-break-inside: avoid;
+          }
+          tr {
+            page-break-inside: avoid;
+            page-break-after: auto;
+          }
+          .print-footer {
+            margin-top: auto;
+            padding-top: 5mm;
+            border-top: 1px solid #eee;
+            font-size: 10px;
+            color: #666;
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+          }
+        }
+        .print-footer {
+          display: none;
+        }
+        @media print {
+          * {
+            overflow: visible !important;
+          }
+          .print-footer {
+            display: flex;
           }
         }
         .font-serif {

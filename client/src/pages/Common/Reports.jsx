@@ -150,6 +150,8 @@ const Reports = ({ role }) => {
           rows,
           collegeCode: payload?.collegeCode || payload?.meta?.collegeCode || '—',
           shortNote: `Report: ${REPORT_LABEL_MAP[reportType] || reportType}. Total: ${rows.length}`,
+          dateFrom,
+          dateTo,
         },
       },
     });

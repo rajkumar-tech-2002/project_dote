@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import govtLogo from '../../assets/govt_logo.png';
+import { formatDate, formatDateTime } from '../../utils/dateUtils';
 
 export default function ReportPdfPreview({ title, backPath }) {
   const location = useLocation();
@@ -66,8 +67,15 @@ export default function ReportPdfPreview({ title, backPath }) {
                 <p className="font-bold text-[12px]">DIRECTORATE OF TECHNICAL EDUCATION, CHENNAI - 600025.</p>
                 <p className="font-bold text-[12px]">Academic Year :  {academicYear}</p>
                 <p className="font-bold text-[13px]">{reportData.heading || 'APPLICATION REPORT'}</p>
+                {reportData.dateFrom && reportData.dateTo && (
+                  <p className="font-bold text-[11px] text-slate-700">
+                    Report Period: {formatDate(reportData.dateFrom)} to {formatDate(reportData.dateTo)}
+                  </p>
+                )}
               </div>
             </div>
+
+            <div className="flex-1">
 
             {/* <p className="text-[12px] font-bold mb-3">College Code: {reportData.collegeCode || '—'}</p> */}
 
@@ -117,9 +125,13 @@ export default function ReportPdfPreview({ title, backPath }) {
               </tbody>
             </table>
 
-
+            <div className="report-footer mt-auto pt-4 border-t border-slate-200 flex justify-between items-center text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+              <span>Downloaded on: {formatDateTime(new Date())}</span>
+              <span className="page-counter">Page </span>
+            </div>
           </div>
-        ) : (
+        </div>
+      ) : (
           <div className="h-[920px] flex items-center justify-center text-slate-500 text-sm font-medium">
             Report preview is unavailable. Please go back and generate the report again.
           </div>
@@ -155,11 +167,29 @@ export default function ReportPdfPreview({ title, backPath }) {
               .report-sheet {
                 width: 100% !important;
                 min-height: 281mm !important;
-                break-inside: avoid;
+                break-inside: auto;
+                position: relative;
+                padding-bottom: 20mm !important;
+              }
+              .report-footer {
+                position: fixed;
+                bottom: 10mm;
+                left: 10mm;
+                right: 10mm;
+                display: flex !important;
+                background: white;
+              }
+              .page-counter::after {
+                content: counter(page);
               }
             }
             .report-sheet {
               min-height: 281mm;
+              display: flex;
+              flex-direction: column;
+            }
+            .report-footer {
+              display: none;
             }
           `,
         }}

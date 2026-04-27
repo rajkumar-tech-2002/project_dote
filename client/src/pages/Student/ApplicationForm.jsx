@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import MainLayout from '../../components/layout/MainLayout';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ChevronRight, ChevronLeft, Check, Upload, User, MapPin,
+  ChevronRight, ChevronLeft, Check, Upload, User, MapPin, Wallet,
   Briefcase, GraduationCap, ClipboardList, Award, School, FileCheck, Loader, Trash2, Percent, LogOut, Eye, RefreshCw, X,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
@@ -46,7 +46,7 @@ const stepRequiredFields = {
   5: ['qualifyingType'],
   6: [], // Optional booleans
   7: [], // At least 1 pref checked in validator
-  8: ['photoPath', 'marksheetPath', 'communityPath', 'tcPath'] // Minimum mandatory uploads
+  8: [] // Minimum mandatory uploads - Now optional
 };
 
 const defaultForm = {
@@ -117,6 +117,10 @@ function communityApplicationFeeInr(community, master) {
   const def = Number(master?.defaultApplicationFee);
   const defaultFee = Number.isFinite(def) && def >= 0 ? Math.round(def) : 500;
   const c = (community || '').trim().toLowerCase();
+  
+  // Requirement: MBC base fee is 150
+  if (c === 'mbc' || c === 'mbc/dnc' || c === 'mbc & dnc') return 150;
+  
   if (!c) return defaultFee;
   if (!Array.isArray(list)) return defaultFee;
   const row = list.find(
@@ -142,23 +146,27 @@ const getDocumentRequirements = (data) => {
   const profile = getDocumentProfile(data);
   const marksheetLabel = profile === 'ITI' ? 'ITI marksheet' : profile === 'HSC' ? 'HSC marksheet' : 'SSLC marksheet';
   const docs = [
-    { key: 'photoPath', docType: 'photo', label: 'Passport Photo', subLabel: `Mandatory • ${COMMON_UPLOAD_LABEL}` },
-    { key: 'marksheetPath', docType: 'marksheet', label: marksheetLabel, subLabel: `Mandatory • ${COMMON_UPLOAD_LABEL}` },
-    { key: 'communityPath', docType: 'community', label: 'Community Certificate', subLabel: `Mandatory • ${COMMON_UPLOAD_LABEL}` },
-    { key: 'tcPath', docType: 'tc', label: 'Transfer Certificate', subLabel: `Mandatory • ${COMMON_UPLOAD_LABEL}` },
+    { key: 'photoPath', docType: 'photo', label: 'Passport Photo', subLabel: `Optional • ${COMMON_UPLOAD_LABEL}` },
+    { key: 'marksheetPath', docType: 'marksheet', label: marksheetLabel, subLabel: `Optional • ${COMMON_UPLOAD_LABEL}` },
+    { key: 'communityPath', docType: 'community', label: 'Community Certificate', subLabel: `Optional • ${COMMON_UPLOAD_LABEL}` },
+    { key: 'tcPath', docType: 'tc', label: 'Transfer Certificate', subLabel: `Optional • ${COMMON_UPLOAD_LABEL}` },
   ];
 
   if (profile === 'ITI') {
-    docs.push({ key: 'experiencePath', docType: 'experience', label: 'Experience Certificate', subLabel: `Mandatory • ${COMMON_UPLOAD_LABEL}` });
+    docs.push({ key: 'experiencePath', docType: 'experience', label: 'Experience Certificate', subLabel: `Optional • ${COMMON_UPLOAD_LABEL}` });
   }
 
   return { profile, docs };
 };
 
-function payableApplicationFeeInr(community, master) {
+function payableApplicationFeeInr(community, master, collegeCount = 1) {
   const c = (community || '').trim().toUpperCase();
   if (STATUTORY_NO_FEE_COMMUNITIES.includes(c)) return 0;
-  return communityApplicationFeeInr(community, master);
+  const baseFee = communityApplicationFeeInr(community, master);
+  // Requirement: Total Fees = Number of Selected Colleges × Base Fee
+  // Minimum 1 college if we are calculating a baseline (e.g. in Step 1)
+  const count = Math.max(0, collegeCount);
+  return baseFee * count;
 }
 
 const getAdmissionAllowedMarkTabs = (admissionType) => {
@@ -206,10 +214,12 @@ const ApplicationForm = () => {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [applicationNo, setApplicationNo] = useState('');
 
-  const applicationFeeInr = useMemo(
-    () => payableApplicationFeeInr(formData.community, master),
-    [formData.community, master]
-  );
+  const applicationFeeInr = useMemo(() => {
+    const selectedCount = (formData.preferences || []).filter(Boolean).length;
+    // If no colleges selected yet (Steps 1-6), show base fee for 1 college as preview
+    const effectiveCount = selectedCount > 0 ? selectedCount : 1;
+    return payableApplicationFeeInr(formData.community, master, effectiveCount);
+  }, [formData.community, formData.preferences, master]);
   const lockedQualifyingType = getLockedQualifyingType(formData.admissionType, marksData);
 
   useEffect(() => {
@@ -820,10 +830,6 @@ const ApplicationForm = () => {
     if (id === 7) {
       if (!formData.preferences || formData.preferences.filter(Boolean).length === 0) return false;
     }
-    if (id === 8) {
-      if (!formData.photoPath || !formData.marksheetPath || !formData.communityPath || !formData.tcPath) return false;
-      if (getDocumentProfile(formData) === 'ITI' && !formData.experiencePath) return false;
-    }
 
     return true;
   };
@@ -871,29 +877,6 @@ const ApplicationForm = () => {
       }
     }
 
-    if (id === 8) {
-      if (!formData.photoPath) {
-        stepErrors.photoPath = 'Upload required document';
-        isValid = false;
-      }
-      if (!formData.marksheetPath) {
-        stepErrors.marksheetPath = 'Upload required document';
-        isValid = false;
-      }
-      if (!formData.communityPath) {
-        stepErrors.communityPath = 'Upload required document';
-        isValid = false;
-      }
-      if (!formData.tcPath) {
-        stepErrors.tcPath = 'Upload required document';
-        isValid = false;
-      }
-      if (getDocumentProfile(formData) === 'ITI' && !formData.experiencePath) {
-        stepErrors.experiencePath = 'Upload required document';
-        isValid = false;
-      }
-    }
-
     if (id === 5) {
       const tabs = getAdmissionAllowedMarkTabs(formData.admissionType);
       const q = (formData.qualifyingType || '').toUpperCase();
@@ -927,29 +910,6 @@ const ApplicationForm = () => {
           stepErrors.marks = `Enter marks for the selected qualifying examination (${q}).`;
           isValid = false;
         }
-      }
-    }
-
-    if (id === 8) {
-      if (!formData.photoPath) {
-        stepErrors.photoPath = 'Upload required document';
-        isValid = false;
-      }
-      if (!formData.marksheetPath) {
-        stepErrors.marksheetPath = 'Upload required document';
-        isValid = false;
-      }
-      if (!formData.communityPath) {
-        stepErrors.communityPath = 'Upload required document';
-        isValid = false;
-      }
-      if (!formData.tcPath) {
-        stepErrors.tcPath = 'Upload required document';
-        isValid = false;
-      }
-      if (getDocumentProfile(formData) === 'ITI' && !formData.experiencePath) {
-        stepErrors.experiencePath = 'Upload required document';
-        isValid = false;
       }
     }
 
@@ -1011,11 +971,14 @@ const ApplicationForm = () => {
     if (isFree) {
       processFinalSubmission();
     } else {
+      const selectedCount = (formData.preferences || []).filter(Boolean).length;
       navigate('/student/payment', {
         state: {
           amountInr: applicationFeeInr,
           community: formData.community,
           fullName: formData.fullName,
+          collegeCount: selectedCount,
+          baseFee: communityApplicationFeeInr(formData.community, master),
         },
       });
     }
@@ -1321,7 +1284,7 @@ const ApplicationForm = () => {
                 disabled={isSubmitted}
               />
             )}
-            {currentStep === 9 && <FormSummary data={formData} onGoToStep={handleModifyStep} isSubmitted={isSubmitted} applicationNo={applicationNo} eduHistory={eduHistory} marksData={marksData} attempts={attempts} selectedAttempts={selectedAttempts} colleges={colleges} onPreview={setPreviewUrl} />}
+            {currentStep === 9 && <FormSummary data={formData} onGoToStep={handleModifyStep} isSubmitted={isSubmitted} applicationNo={applicationNo} eduHistory={eduHistory} marksData={marksData} attempts={attempts} selectedAttempts={selectedAttempts} colleges={colleges} onPreview={setPreviewUrl} master={master} />}
           </div>
 
           <div className="mt-12 flex flex-col md:flex-row justify-between items-center gap-4 pt-10 border-t border-slate-200">
@@ -1394,7 +1357,7 @@ const CheckboxCard = ({ label, name, checked, onChange, disabled = false }) => (
 // ─────────────────────────────────────────────────────────
 // Form Summary / Review Component
 // ─────────────────────────────────────────────────────────
-const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory, marksData, attempts, selectedAttempts, colleges, onPreview }) => {
+const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory, marksData, attempts, selectedAttempts, colleges, onPreview, master }) => {
   const SummarySection = ({ title, stepId, children }) => (
     <div className="bg-white rounded-xl p-4 md:p-8 border border-slate-200 mb-6 relative shadow-sm">
       <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-4">
@@ -1581,6 +1544,44 @@ const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory,
         </div>
       </SummarySection>
 
+      <div className="bg-linear-to-br from-slate-50 to-blue-50/30 rounded-2xl p-6 md:p-8 border border-blue-100 mb-6 shadow-sm">
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-lg shadow-blue-200 shrink-0">
+            <Wallet size={24} />
+          </div>
+          <div className="flex-1">
+            <h4 className="text-sm font-black text-blue-950 uppercase tracking-tight mb-4">Application Fee Summary</h4>
+            
+            {!STATUTORY_NO_FEE_COMMUNITIES.includes((data.community || '').trim().toUpperCase()) ? (
+              <div className="space-y-3">
+                <div className="flex justify-between items-center text-xs border-b border-slate-200 pb-2">
+                  <span className="font-bold text-slate-500 uppercase tracking-wider">Base Fee ({data.community})</span>
+                  <span className="font-black text-slate-900">₹{communityApplicationFeeInr(data.community, master)}</span>
+                </div>
+                <div className="flex justify-between items-center text-xs border-b border-slate-200 pb-2">
+                  <span className="font-bold text-slate-500 uppercase tracking-wider">Selected Colleges</span>
+                  <span className="font-black text-slate-900">× {(data.preferences || []).filter(Boolean).length}</span>
+                </div>
+                <div className="flex justify-between items-center pt-2">
+                  <span className="font-black text-blue-900 uppercase tracking-widest text-[10px]">Total Payable Amount</span>
+                  <span className="text-2xl font-black text-blue-600 tracking-tight">
+                    {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(payableApplicationFeeInr(data.community, master, (data.preferences || []).filter(Boolean).length))}
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 font-medium italic mt-4">
+                  Note: The fee is calculated based on the number of colleges you have selected in Step 7.
+                </p>
+              </div>
+            ) : (
+              <div className="py-2">
+                <p className="text-emerald-700 font-black text-sm uppercase tracking-tight">No Application Fee Required</p>
+                <p className="text-xs text-slate-500 mt-1">Exempted category: {data.community} (SC/SCA/ST)</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
       {isSubmitted && (
         <div className="mt-12 p-10 bg-emerald-600 rounded-lg text-white text-center shadow-lg border-2 border-emerald-700">
           <div className="w-16 h-16 bg-white text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
@@ -1719,14 +1720,13 @@ const PersonalDetails = ({ data, errors, onChange, master, disabled, application
         <p className="text-[11px] font-semibold text-slate-500 mt-1.5">
           Application fee for this community:{' '}
           <span className="text-blue-700">
-            {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(applicationFeeInr)}
+            {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(communityApplicationFeeInr(data.community, master))}
+            <span className="text-[9px] font-bold uppercase ml-1 opacity-70">per college</span>
           </span>
           {STATUTORY_NO_FEE_COMMUNITIES.includes((data.community || '').trim().toUpperCase()) ? (
             <span className="text-emerald-800 font-bold"> (SC / SCA / ST — no fee; submit without payment page)</span>
-          ) : applicationFeeInr <= 0 ? (
-            <span className="text-emerald-700 font-bold"> (no payment required)</span>
           ) : (
-            <span className="text-slate-600 font-medium"> (paid on the payment page after you confirm)</span>
+            <span className="text-slate-600 font-medium italic block mt-0.5"> (Total Fees = Number of Colleges × Base Fee)</span>
           )}
         </p>
       ) : null}

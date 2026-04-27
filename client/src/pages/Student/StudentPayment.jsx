@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   Printer,
   FileBadge,
-  IndianRupee,
 } from 'lucide-react';
 
 /** Same rule as ApplicationForm — these communities submit from step 9 without visiting this page. */
@@ -357,7 +356,7 @@ const StudentPayment = () => {
                 <div className="rounded-2xl bg-slate-900 text-white p-5 mb-6">
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total</span>
-                    <IndianRupee className="text-teal-400 shrink-0" size={22} />
+                    <Wallet className="text-teal-400 shrink-0" size={22} />
                   </div>
                   <p className="text-3xl font-black tracking-tight mb-2">{feeLabel}</p>
                   <p className="text-xs text-slate-400 leading-relaxed">
@@ -378,6 +377,18 @@ const StudentPayment = () => {
                     <div className="flex justify-between gap-4">
                       <dt className="text-slate-500">Community</dt>
                       <dd className="font-bold text-slate-800 text-right">{community}</dd>
+                    </div>
+                  ) : null}
+                  {state.collegeCount ? (
+                    <div className="flex justify-between gap-4 pt-3 border-t border-slate-100">
+                      <dt className="text-slate-500">Selected Colleges</dt>
+                      <dd className="font-bold text-slate-800 text-right">{state.collegeCount}</dd>
+                    </div>
+                  ) : null}
+                  {state.baseFee ? (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-500">Fee per College</dt>
+                      <dd className="font-bold text-slate-800 text-right">{formatInr(state.baseFee)}</dd>
                     </div>
                   ) : null}
                 </dl>
