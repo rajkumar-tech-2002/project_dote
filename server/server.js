@@ -1,3 +1,4 @@
+// DOTE Admission Portal - Production Server (Auto-deploy active)
 const app = require('./app');
 const fs = require('fs');
 const path = require('path');
