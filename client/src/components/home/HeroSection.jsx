@@ -37,7 +37,7 @@ const HeroSection = () => {
                 <span className="text-blue-600">Technical Education</span>
               </h2>
               <p className="text-lg md:text-xl text-slate-500 font-medium max-w-xl leading-relaxed">
-                Official admission portal for Government and Government Aided Polytechnics for the Academic Year 2026–2027 <span className="text-emerald-600 font-bold">(v2.0 Stable)</span>
+                Official admission portal for Government and Government Aided Polytechnics for the Academic Year 2026–2027
               </p>
             </div>
 

@@ -10,11 +10,6 @@ const Home = () => {
       <main className="pt-20">
         <HeroSection />
         <HowItWorks />
-        <footer className="py-8 border-t border-slate-100 text-center">
-          <p className="text-xs text-slate-400 font-medium tracking-widest uppercase">
-            System Status: <span className="text-emerald-500">Online</span> | Auto-deploy: <span className="text-blue-500">Active</span> v2.0.1
-          </p>
-        </footer>
       </main>
     </div>
   );
