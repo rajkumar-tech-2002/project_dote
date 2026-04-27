@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import govtLogo from '../../assets/govt_logo.png';
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -22,7 +23,7 @@ const Navbar = () => {
       <div className="max-w-7xl mx-auto px-4 md:px-8 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-4 group cursor-pointer transition-all active:scale-95">
           <img
-            src="/src/assets/govt_logo.png"
+            src={govtLogo}
             alt="TN Emblem"
             className={`transition-all duration-500 ${scrolled ? 'h-10' : 'h-12'} w-auto group-hover:scale-105`}
           />
