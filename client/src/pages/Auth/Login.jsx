@@ -202,7 +202,7 @@ const Login = () => {
           </div>
 
           <p className="text-sm text-slate-400 font-medium italic">
-            © 2026 Directorate of Technical Education. All rights reserved..
+            © 2026 Directorate of Technical Education. All rights reserved.
           </p>
         </div>
       </div>
