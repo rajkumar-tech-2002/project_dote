@@ -14,9 +14,10 @@ echo "========================================" | tee -a "$LOG_FILE"
 
 cd "$APP_DIR"
 
-# Pull latest code
-echo "[1/4] Pulling latest code..." | tee -a "$LOG_FILE"
-git pull origin main 2>&1 | tee -a "$LOG_FILE"
+# Pull latest code (Force sync to avoid conflicts with local modifications on server)
+echo "[1/4] Syncing with latest code from origin/main..." | tee -a "$LOG_FILE"
+git fetch origin main 2>&1 | tee -a "$LOG_FILE"
+git reset --hard origin/main 2>&1 | tee -a "$LOG_FILE"
 
 # Rebuild and restart containers
 echo "[2/4] Rebuilding Docker images..." | tee -a "$LOG_FILE"

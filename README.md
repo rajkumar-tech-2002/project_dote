@@ -236,9 +236,10 @@ graph LR
 
 ### CI/CD Implementation
 The project features a custom-built CI/CD pipeline using **Node.js** and **PM2**.
-*   **Webhook Listener**: Runs on port 9001, listening for `push` events from GitHub.
-*   **Security**: Verifies GitHub's `sha256` signature before triggering updates.
-*   **Zero-Downtime Rebuilds**: The `deploy.sh` script handles code pulling, image rebuilding, and container recreation automatically.
+*   **Webhook Listener**: Runs on port 9001, listening for `push` events from GitHub. Monitor results at `https://tnpoly.in/last-deploy`.
+*   **Security**: Verifies GitHub's `sha256` signature and uses constant-time comparison.
+*   **Hardened Sync**: The `deploy.sh` script uses `git fetch` and `git reset --hard` to ensure the server stays perfectly in sync with the repository, even if local files are accidentally modified on the server.
+*   **Zero-Downtime Rebuilds**: Handles image rebuilding and container recreation automatically.
 
 ---
 
