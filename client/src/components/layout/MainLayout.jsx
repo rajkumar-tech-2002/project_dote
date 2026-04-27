@@ -4,6 +4,7 @@ import { Menu, X, User, LogOut, Settings, Building, Database, GraduationCap, Fil
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import PasswordChangeModal from './PasswordChangeModal';
+import govtLogo from '../../assets/govt_logo.png';
 
 const MainLayout = ({ children, role = 'guest' }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -26,7 +27,7 @@ const MainLayout = ({ children, role = 'guest' }) => {
         {/* Full-width row so profile + Logout stay pinned to the viewport top-right */}
         <div className="mx-auto flex h-full w-full max-w-[100vw] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
           <Link to="/" className="flex min-w-0 flex-1 items-center gap-2 pr-2">
-            <img src="/src/assets/govt_logo.png" alt="Logo" className="h-8 w-auto shrink-0" />
+            <img src={govtLogo} alt="Logo" className="h-8 w-auto shrink-0" />
             <span className="truncate text-sm font-bold tracking-tight text-blue-950 sm:text-lg md:text-xl">
               DIRECTORATE OF TECHNICAL EDUCATION - Admission Portal
             </span>

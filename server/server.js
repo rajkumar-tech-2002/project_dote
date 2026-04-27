@@ -1,3 +1,4 @@
+// DOTE Admission Portal - Production Server (Auto-deploy active)
 const app = require('./app');
 const fs = require('fs');
 const path = require('path');
@@ -19,10 +20,23 @@ uploadDirs.forEach(dir => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
 });
 
-process.on('unhandledRejection', (err, promise) => {
-  console.log(`Error: ${err.message}`);
+// Graceful shutdown
+const shutdown = (signal) => {
+  console.log(`\n${signal} received. Shutting down gracefully...`);
+  server.close(() => {
+    console.log('Server closed.');
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10000);
+};
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+
+process.on('unhandledRejection', (err) => {
+  console.error(`Unhandled Rejection: ${err.message}`);
 });
