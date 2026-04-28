@@ -78,13 +78,6 @@ const Login = () => {
       tabActive: 'bg-indigo-50 text-indigo-700 border-indigo-200',
       target: '/admin/dashboard'
     },
-    college: {
-      title: 'College Login',
-      accentColor: 'blue',
-      gradient: 'from-blue-600 to-blue-800',
-      tabActive: 'bg-blue-50 text-blue-700 border-blue-200',
-      target: '/college/dashboard'
-    },
     student: {
       title: 'Student Login',
       accentColor: 'blue',
