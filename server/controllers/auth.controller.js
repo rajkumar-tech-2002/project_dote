@@ -157,11 +157,6 @@ const login = async (req, res) => {
 
     // ─── COLLEGE ────────────────────────────────────────────────────────────
     if (role === 'college') {
-      // TEMPORARY RESTRICTION: Block college logins (Trial version ended)
-      return res.status(403).json({
-        message: 'Access Restricted: College portal is temporarily disabled. Please contact DOTE administration.'
-      });
-
       const [[college]] = await db.query(
         'SELECT * FROM institution_master WHERE ins_code = ?',
         [identifier]
