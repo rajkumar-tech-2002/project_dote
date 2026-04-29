@@ -246,44 +246,13 @@ const StudentPayment = () => {
   }, [method]);
 
   const handleSimulatedPay = async () => {
-    const err = validateMethodFields(method, fields);
-    if (err) {
-      toast.error(err);
-      return;
-    }
-
     setPaying(true);
     setPhase('processing');
-
-    const track = buildTrackingId();
-    const bRef = `BNK${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
-    setTrackingId(track);
-    setBankRef(bRef);
-
-    await new Promise((r) => setTimeout(r, 2200));
-
-    const paymentId = `CCA_SIM_${method.toUpperCase()}_${Date.now()}`;
-
-    try {
-      const res = await axios.post(
-        '/api/student/submit',
-        { paymentId },
-        { withCredentials: true }
-      );
-      if (res.data.success) {
-        setApplicationNo(res.data.applicationNo);
-        setPhase('success');
-        toast.success(`Payment successful. Application ${res.data.applicationNo} registered.`);
-      } else {
-        setPhase('pay');
-        toast.error(res.data.message || 'Could not complete submission.');
-      }
-    } catch (err) {
-      setPhase('pay');
-      toast.error(err.response?.data?.message || 'Payment or submission failed.');
-    } finally {
-      setPaying(false);
-    }
+    
+    // Instead of dealing with React's cross-origin forms, let's redirect directly to our node endpoint
+    // which will serve an auto-submitting form. This is how CCAvenue officially designs it.
+    // Ensure the amount is managed server side or stored in session. For pure simulation we pass it in the query:
+    window.location.href = `/api/payment/initiate?amount=${amountInr}`;
   };
 
   const printReceipt = () => {
