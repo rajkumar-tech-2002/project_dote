@@ -52,14 +52,27 @@ const Application = {
   upsertStep6: async (studentId, data) => {
     await Application.upsertMarks(studentId, data);
   },
-  getCollegeList: async ({ search = '', city = '', type = '' } = {}) => {
+  getCollegeList: async ({ search = '', city = '', type = '', gender = '', hostelRequired = false } = {}) => {
     let query = `
-      SELECT ins_code, ins_name, ins_city, ins_district, ins_type, ins_category, ins_hostel, ins_status
+      SELECT ins_code, ins_name, ins_city, ins_district, ins_type, ins_type_id, ins_category, ins_status, ins_male_hostel, ins_female_hostel
       FROM institution_master
       WHERE ins_type_id IN (1, 2)
         AND ins_status = 1
     `;
     const params = [];
+
+    // Filtering by Hostel and Gender
+    if (String(hostelRequired) === 'true') {
+      const g = String(gender).toLowerCase();
+      if (g === 'male') {
+        query += " AND ins_male_hostel = 'Yes'";
+      } else if (g === 'female') {
+        query += " AND ins_female_hostel = 'Yes'";
+      } else if (g === 'transgender') {
+        query += " AND (ins_male_hostel = 'Yes' OR ins_female_hostel = 'Yes')";
+      }
+    }
+
     if (search) { query += ' AND ins_name LIKE ?';  params.push(`%${search}%`); }
     if (city)   { query += ' AND ins_city = ?';     params.push(city); }
     if (type && [1, 2].includes(Number(type))) {
@@ -67,6 +80,8 @@ const Application = {
       params.push(Number(type));
     }
     query += ' ORDER BY ins_code ASC LIMIT 500';
+    console.log('[getCollegeList] Params:', params);
+    console.log('[getCollegeList] Query:', query);
     const [rows] = await db.query(query, params);
     return rows;
   },

@@ -215,8 +215,11 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
                   <td className="border border-black p-1.5 w-1/2"><span className="italic">District</span><br /><span className="font-bold uppercase">{s.last_institution_district || '-'}</span></td>
                 </tr>
                 <tr>
-                  <td className="border border-black p-1.5"><span className="italic">Register No.</span><br /><span className="font-bold uppercase">{s.last_institution_register_no || '-'}</span></td>
-                  <td className="border border-black p-1.5"><span className="italic">Board</span><br /><span className="font-bold uppercase">{s.last_institution_board || '-'}</span></td>
+                  <td className="border border-black p-1.5 w-1/2"><span className="italic">Register No.</span><br /><span className="font-bold uppercase">{s.last_institution_register_no || '-'}</span></td>
+                  <td className="border border-black p-1.5 w-1/2"><span className="italic">EMIS No.</span><br /><span className="font-bold uppercase">{s.last_institution_emis_no || '-'}</span></td>
+                </tr>
+                <tr>
+                  <td colSpan="2" className="border border-black p-1.5"><span className="italic">Board</span><br /><span className="font-bold uppercase">{s.last_institution_board || '-'}</span></td>
                 </tr>
               </tbody>
             </table>
