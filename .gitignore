@@ -36,6 +36,3 @@ server/uploads/student/documents/*
 # OS
 .DS_Store
 Thumbs.db
-
-# Archives
-*.zip
