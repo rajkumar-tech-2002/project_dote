@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import heroBg from '../../assets/hero_bg.jpg';
+import heroBg from '../../assets/hero_bg.png';
 
 const HeroSection = () => {
   const navigate = useNavigate();
