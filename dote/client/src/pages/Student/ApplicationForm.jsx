@@ -649,10 +649,21 @@ const ApplicationForm = () => {
 
   const loadColleges = async () => {
     try {
-      const res = await axios.get('/api/master/colleges');
+      const params = {
+        gender: formData.gender,
+        hostelRequired: formData.hostelRequired
+      };
+      const res = await axios.get('/api/master/colleges', { params });
       setColleges(res.data.colleges || []);
     } catch { }
   };
+
+  // Re-load colleges whenever gender or hostel requirement changes
+  useEffect(() => {
+    if (!loading) {
+      loadColleges();
+    }
+  }, [formData.gender, formData.hostelRequired]);
 
   const handleDistrictChange = (field, districtName, stateTargetField) => {
     const districtObj = master?.districts?.find(d => (d.district_name || d.name) === districtName);
@@ -2209,15 +2220,27 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
       c.ins_name?.toLowerCase().includes(search.toLowerCase()) ||
       c.ins_code?.toLowerCase().includes(search.toLowerCase()) ||
       c.ins_district?.toLowerCase().includes(search.toLowerCase());
+    // Category filter logic
     const normalizedCategory = normalizeCollegeCategory(c.ins_category);
     let matchCategory = true;
-
+    
     if (autoAllowedCategories.length) {
-      matchCategory = autoAllowedCategories.includes(normalizedCategory);
+      // Logic for option 2: If Women's Hostel Preference is checked, show ONLY female colleges
+      if (data.gender?.toLowerCase() === 'female' && data.womensHostel) {
+        matchCategory = normalizedCategory === 'female';
+      } else {
+        matchCategory = autoAllowedCategories.includes(normalizedCategory);
+      }
     }
 
     // Hostel filter
-    const matchHostel = !data.hostelRequired || c.ins_hostel?.toLowerCase() === 'yes';
+    const g = data.gender?.toLowerCase();
+    const matchHostel = !data.hostelRequired || (
+      g === 'male' ? c.ins_male_hostel?.toLowerCase() === 'yes' :
+      g === 'female' ? c.ins_female_hostel?.toLowerCase() === 'yes' :
+      (c.ins_male_hostel?.toLowerCase() === 'yes' || c.ins_female_hostel?.toLowerCase() === 'yes')
+    );
+
     return matchDistrict && matchType && matchSearch && matchCategory && matchHostel;
   });
 

@@ -2,6 +2,7 @@ import React from 'react';
 import Navbar from '../components/home/Navbar';
 import HeroSection from '../components/home/HeroSection';
 import HowItWorks from '../components/home/HowItWorks';
+import QuickLinksSection from '../components/home/QuickLinksSection';
 
 const Home = () => {
   return (
@@ -9,10 +10,13 @@ const Home = () => {
       <Navbar />
       <main className="pt-20">
         <HeroSection />
+        <QuickLinksSection />
         <HowItWorks />
       </main>
     </div>
   );
 };
 
-export default Home;
+
+
+export default Home;

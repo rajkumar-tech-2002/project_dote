@@ -11,11 +11,39 @@ const {
   deleteMasterEntry,
   updateFeesMasterEntry,
   getStudentApplications,
-  getStudentApplicationReport
+  getStudentApplicationReport,
+  uploadQuickLink,
+  deleteQuickLink
 } = require('../controllers/admin.controller');
 const { getApplicationReports, exportApplicationReport } = require('../controllers/adminReports.controller');
 const { protect, authorize } = require('../middleware/auth.middleware');
+const multer = require('multer');
+const path = require('path');
 const router = express.Router();
+
+// Multer Config for Quick Links
+const storage = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, 'uploads/tnpa-quick-links');
+  },
+  filename: function (req, file, cb) {
+    // Keep original name but sanitize
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, file.originalname); // User wants to keep names readable, but we can add suffix if needed.
+    // For this specific case, keeping original name is better as the user refers to them by name.
+  }
+});
+
+const upload = multer({ 
+  storage: storage,
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype === 'application/pdf') {
+      cb(null, true);
+    } else {
+      cb(new Error('Only PDF files are allowed'), false);
+    }
+  }
+});
 
 router.use(protect);
 router.use(authorize('admin'));
@@ -33,6 +61,10 @@ router.put('/master-data/fees/:id', updateFeesMasterEntry);
 router.delete('/master-data/:type/:id', deleteMasterEntry);
 router.get('/student-applications', getStudentApplications);
 router.get('/student-applications/:id/report', getStudentApplicationReport);
+
+// Quick Links Management
+router.post('/quick-links/upload', upload.single('file'), uploadQuickLink);
+router.delete('/quick-links/:filename', deleteQuickLink);
 
 router.get('/reports', getApplicationReports);
 router.get('/reports/export', exportApplicationReport);

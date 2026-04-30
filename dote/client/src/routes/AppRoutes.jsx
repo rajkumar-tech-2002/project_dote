@@ -7,6 +7,7 @@ import StudentResetPassword from '../pages/Auth/StudentResetPassword';
 import AdminDashboard from '../pages/Admin/Dashboard';
 import ManageColleges from '../pages/Admin/ManageColleges';
 import MasterData from '../pages/Admin/MasterData';
+import ManageQuickLinks from '../pages/Admin/ManageQuickLinks';
 import CommonReports from '../pages/Common/Reports';
 import StudentApplications from '../pages/Admin/StudentApplications';
 import StudentApplicationReport from '../pages/Admin/StudentApplicationReport';
@@ -17,11 +18,13 @@ import ApplicationDetail from '../pages/College/ApplicationDetail';
 import ApplicationForm from '../pages/Student/ApplicationForm';
 import StudentPayment from '../pages/Student/StudentPayment';
 import MyApp from '../pages/Student/MyApp';
+import QuickLinks from '../pages/Common/QuickLinks';
 
 const AppRoutes = () => {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
+      <Route path="/quick-links" element={<QuickLinks />} />
       <Route path="/login" element={<Login />} />
       <Route path="/student-register" element={<Register />} />
       <Route path="/student/reset-password" element={<StudentResetPassword />} />
@@ -32,6 +35,7 @@ const AppRoutes = () => {
         <Route path="/admin/colleges" element={<ManageColleges />} />
         <Route path="/admin/student-applications" element={<StudentApplications />} />
         <Route path="/admin/student-applications/:id/report" element={<StudentApplicationReport />} />
+        <Route path="/admin/quick-links" element={<ManageQuickLinks />} />
         <Route path="/admin/master-data" element={<MasterData />} />
         <Route path="/admin/reports" element={<CommonReports role="admin" />} />
         <Route path="/admin/reports/preview" element={<CommonReportPreview role="admin" />} />
