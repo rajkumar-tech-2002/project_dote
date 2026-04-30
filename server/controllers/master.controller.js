@@ -1,6 +1,8 @@
 const Master = require('../models/master.model');
 const Application = require('../models/application.model');
 const db = require('../config/db.config');
+const fs = require('fs');
+const path = require('path');
 
 const getMasterData = async (req, res) => {
   try {
@@ -93,8 +95,8 @@ const getMasterData = async (req, res) => {
 
 const getCollegeList = async (req, res) => {
   try {
-    const { search = '', city = '', type = '' } = req.query;
-    const colleges = await Application.getCollegeList({ search, city, type });
+    const { search = '', city = '', type = '', gender = '', hostelRequired = false } = req.query;
+    const colleges = await Application.getCollegeList({ search, city, type, gender, hostelRequired });
     res.json({ success: true, colleges });
   } catch (err) {
     console.error(err);
@@ -102,4 +104,26 @@ const getCollegeList = async (req, res) => {
   }
 };
 
-module.exports = { getMasterData, getCollegeList };
+const getQuickLinks = async (req, res) => {
+  try {
+    const dirPath = path.join(__dirname, '../uploads/tnpa-quick-links');
+    if (!fs.existsSync(dirPath)) {
+      return res.json({ success: true, links: [] });
+    }
+
+    const files = fs.readdirSync(dirPath);
+    const pdfFiles = files.filter(file => file.toLowerCase().endsWith('.pdf'));
+    
+    const links = pdfFiles.map(file => ({
+      name: file.replace('.pdf', '').replace(/_/g, ' '),
+      file: file
+    }));
+
+    res.json({ success: true, links });
+  } catch (err) {
+    console.error('[getQuickLinks] Error:', err);
+    res.status(500).json({ message: 'Server error fetching quick links' });
+  }
+};
+
+module.exports = { getMasterData, getCollegeList, getQuickLinks };

@@ -11,6 +11,7 @@ import { getActionColumn } from '../../utils/tableHelpers';
 
 const MasterData = () => {
   const [activeTab, setActiveTab] = useState('districts');
+  const [activeFeesSubTab, setActiveFeesSubTab] = useState(null);
   const [districts, setDistricts] = useState([]);
   const [communities, setCommunities] = useState([]);
   const [religions, setReligions] = useState([]);
@@ -166,6 +167,8 @@ const MasterData = () => {
     { id: 'fees', title: 'Fees master', icon: <IndianRupee size={18} />, count: fees.length },
   ];
 
+  const isFeesDetailsView = activeTab === 'fees' && activeFeesSubTab === 'applicationFees';
+
   const currentData = useMemo(() => {
     switch (activeTab) {
       case 'districts': return districts;
@@ -224,16 +227,25 @@ const MasterData = () => {
           </div>
           <button 
             onClick={() => {
-              if (activeTab === 'fees') openAddFeeModal();
+              if (isFeesDetailsView) openAddFeeModal();
               else {
                 setNewEntry({ name: '', state: 'Tamil Nadu' });
                 setShowAddModal(true);
               }
             }}
+            disabled={activeTab === 'fees' && !isFeesDetailsView}
             className="btn-primary flex items-center gap-2 px-6 py-2.5 shadow-lg shadow-blue-100"
           >
             <Plus size={18} />{' '}
-            {activeTab === 'districts' ? 'Add District' : activeTab === 'communities' ? 'Add Community' : activeTab === 'religions' ? 'Add Religion' : 'Add Fee'}
+            {activeTab === 'districts'
+              ? 'Add District'
+              : activeTab === 'communities'
+                ? 'Add Community'
+                : activeTab === 'religions'
+                  ? 'Add Religion'
+                  : isFeesDetailsView
+                    ? 'Add Fee'
+                    : 'Select Fee Menu'}
           </button>
         </div>
 
@@ -241,25 +253,46 @@ const MasterData = () => {
           {/* Sidebar Tabs */}
           <div className="w-full lg:w-72 space-y-3">
             {categories.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setActiveTab(cat.id)}
-                className={`w-full flex items-center justify-between p-4 rounded-2xl transition-all duration-200 ${
-                  activeTab === cat.id 
-                  ? 'bg-blue-600 text-white shadow-xl shadow-blue-200 scale-[1.02]' 
-                  : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'
-                }`}
-              >
-                <div className="flex items-center gap-4">
-                  <div className={`p-2 rounded-xl ${activeTab === cat.id ? 'bg-white/20' : 'bg-slate-50 text-slate-400'}`}>
-                    {cat.icon}
+              <div key={cat.id}>
+                <button
+                  onClick={() => {
+                    setActiveTab(cat.id);
+                    if (cat.id !== 'fees') {
+                      setActiveFeesSubTab(null);
+                    }
+                  }}
+                  className={`w-full flex items-center justify-between p-4 rounded-2xl transition-all duration-200 ${
+                    activeTab === cat.id
+                    ? 'bg-blue-600 text-white shadow-xl shadow-blue-200 scale-[1.02]'
+                    : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className={`p-2 rounded-xl ${activeTab === cat.id ? 'bg-white/20' : 'bg-slate-50 text-slate-400'}`}>
+                      {cat.icon}
+                    </div>
+                    <span className="font-bold tracking-tight">{cat.title}</span>
                   </div>
-                  <span className="font-bold tracking-tight">{cat.title}</span>
-                </div>
-                <div className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${activeTab === cat.id ? 'bg-white/30' : 'bg-slate-100 text-slate-400'}`}>
-                  {cat.count}
-                </div>
-              </button>
+                  <div className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${activeTab === cat.id ? 'bg-white/30' : 'bg-slate-100 text-slate-400'}`}>
+                    {cat.count}
+                  </div>
+                </button>
+
+                {cat.id === 'fees' && activeTab === 'fees' && (
+                  <div className="mt-2 ml-4 pl-4 border-l-2 border-blue-100">
+                    <button
+                      onClick={() => setActiveFeesSubTab('applicationFees')}
+                      className={`w-full text-left p-3 rounded-xl text-sm font-semibold transition-all ${
+                        activeFeesSubTab === 'applicationFees'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-100'
+                          : 'text-slate-600 hover:bg-slate-50 border border-transparent'
+                      }`}
+                    >
+                      Application fees
+                    </button>
+                  </div>
+                )}
+              </div>
             ))}
             
             <div className="mt-8 p-6 bg-blue-50/50 rounded-3xl border border-blue-100/50 hidden lg:block">
@@ -275,15 +308,22 @@ const MasterData = () => {
 
           {/* List Content */}
           <div className="flex-1">
-            <DataTable
-              rowKey="id"
-              columns={columns}
-              data={currentData}
-              isLoading={loading}
-              className="bg-white rounded-[2rem] shadow-sm border border-slate-100 overflow-hidden"
-              emptyMessage={`No ${activeTab} found.`}
-              showSelection={false}
-            />
+            {activeTab === 'fees' && !isFeesDetailsView ? (
+              <div className="bg-white rounded-[2rem] shadow-sm border border-slate-100 p-10 text-center">
+                <h3 className="text-xl font-bold text-slate-800">Select a fee submenu</h3>
+                <p className="text-slate-500 mt-2">Click <span className="font-semibold">Application fees</span> under Fees master to view details.</p>
+              </div>
+            ) : (
+              <DataTable
+                rowKey="id"
+                columns={columns}
+                data={currentData}
+                isLoading={loading}
+                className="bg-white rounded-[2rem] shadow-sm border border-slate-100 overflow-hidden"
+                emptyMessage={`No ${activeTab} found.`}
+                showSelection={false}
+              />
+            )}
           </div>
         </div>
       </div>

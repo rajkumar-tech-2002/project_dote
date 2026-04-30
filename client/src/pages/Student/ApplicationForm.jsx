@@ -29,7 +29,7 @@ const fieldLabels = {
   citizenship: 'Citizenship', nativity: 'Nativity', civicNative: 'Civic Native',
   mobile: 'Mobile Number', email: 'Email Address', commAddress: 'Communication Address',
   fatherName: "Father's Name", motherName: "Mother's Name", parentOccupation: 'Parent Occupation',
-  annualIncome: 'Annual Income', qualifyingBoard: 'Qualifying Board', registerNumber: 'Register Number',
+  annualIncome: 'Annual Income', qualifyingBoard: 'Qualifying Board', registerNumber: 'Register Number', emisNumber: 'EMIS Number',
   lastInstitute: 'Last Institute Name', hscRegisterNo: 'HSC Register Number',
   sslcRegisterNo: 'SSLC Register Number', sslcMarksheetNo: 'SSLC Marksheet Number',
   mediumOfInstruction: 'Medium of Instruction', civicSchoolType: 'Civic School Type',
@@ -42,7 +42,7 @@ const stepRequiredFields = {
   1: ['fullName', 'dob', 'gender', 'aadhaar', 'religion', 'community', 'caste'],
   2: ['mobile', 'email', 'commAddress'],
   3: ['fatherName', 'motherName', 'parentOccupation', 'annualIncome'],
-  4: ['mediumOfInstruction', 'civicSchoolType', 'qualifyingBoard', 'registerNumber', 'lastInstitute'],
+  4: ['mediumOfInstruction', 'civicSchoolType', 'qualifyingBoard', 'registerNumber', 'emisNumber', 'lastInstitute'],
   5: ['qualifyingType'],
   6: [], // Optional booleans
   7: [], // At least 1 pref checked in validator
@@ -59,7 +59,7 @@ const defaultForm = {
   fatherName: '', motherName: '', parentOccupation: '', annualIncome: '',
   // Step 4 Merged
   mediumOfInstruction: '', civicSchoolType: '',
-  qualifyingBoard: '', registerNumber: '', lastInstitute: '', lastInstituteDistrict: '', lastInstituteState: '',
+  qualifyingBoard: '', registerNumber: '', emisNumber: '', lastInstitute: '', lastInstituteDistrict: '', lastInstituteState: '',
   // Comma-separated Education History
   standard_studied: '', standard_school_name: '', standard_yop: '', standard_district: '', standard_state: '',
   // Step 5
@@ -391,7 +391,7 @@ const ApplicationForm = () => {
       'admissionType', 'motherTongue', 'mediumOfInstruction', 'nativity', 'citizenship', 'civicNative',
       'mobile', 'email', 'alternateMobile', 'commAddress', 'permAddress', 'sameAsComm',
       'fatherName', 'motherName', 'parentOccupation', 'annualIncome',
-      'civicSchoolType', 'qualifyingBoard', 'registerNumber', 'lastInstitute', 'lastInstituteDistrict', 'lastInstituteState',
+      'civicSchoolType', 'qualifyingBoard', 'registerNumber', 'emisNumber', 'lastInstitute', 'lastInstituteDistrict', 'lastInstituteState',
       'isDifferentlyAbled', 'isExServiceman', 'isSportsPerson', 'isGovtStudent',
       'hostelRequired', 'womensHostel', 'preferences'
     ];
@@ -598,6 +598,7 @@ const ApplicationForm = () => {
         civicSchoolType: s.civic_school_type || '',
         qualifyingBoard: s.last_institution_board || '',
         registerNumber: s.last_institution_register_no || '',
+        emisNumber: s.last_institution_emis_no || '',
         lastInstitute: s.last_institution_name || '',
         lastInstituteDistrict: s.last_institution_district || '',
         isDifferentlyAbled: s.differently_abled === 'yes',
@@ -648,10 +649,21 @@ const ApplicationForm = () => {
 
   const loadColleges = async () => {
     try {
-      const res = await axios.get('/api/master/colleges');
+      const params = {
+        gender: formData.gender,
+        hostelRequired: formData.hostelRequired
+      };
+      const res = await axios.get('/api/master/colleges', { params });
       setColleges(res.data.colleges || []);
     } catch { }
   };
+
+  // Re-load colleges whenever gender or hostel requirement changes
+  useEffect(() => {
+    if (!loading) {
+      loadColleges();
+    }
+  }, [formData.gender, formData.hostelRequired]);
 
   const handleDistrictChange = (field, districtName, stateTargetField) => {
     const districtObj = master?.districts?.find(d => (d.district_name || d.name) === districtName);
@@ -1954,11 +1966,15 @@ const AcademicDetails = ({ data, errors, onChange, onDistrictChange, onEduHistDi
         <input type="text" name="registerNumber" value={data.registerNumber} onChange={onChange} placeholder="Last Exam Reg No" required disabled={disabled} />
       </FormField>
 
-      <div className="md:col-span-2">
+      {/* <div className="md:col-span-2"> */}
         <FormField label="Last Institution Name (School / College)" required error={errors.lastInstitute} disabled={disabled} layout="horizontal">
           <input type="text" name="lastInstitute" value={data.lastInstitute} onChange={onChange} placeholder="Full School / College Name" required disabled={disabled} />
         </FormField>
-      </div>
+      {/* </div> */}
+
+      <FormField label="Emis Number" required error={errors.emisNumber} disabled={disabled} layout="horizontal">
+        <input type="text" name="emisNumber" value={data.emisNumber} onChange={onChange} placeholder="10/12 digit No" required disabled={disabled} />
+      </FormField>
 
       <FormField label="Institution District" disabled={disabled} layout="horizontal">
         <select name="lastInstituteDistrict" value={data.lastInstituteDistrict} onChange={e => onDistrictChange('lastInstituteDistrict', e.target.value, 'lastInstituteState')} disabled={disabled}>
@@ -2204,15 +2220,27 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
       c.ins_name?.toLowerCase().includes(search.toLowerCase()) ||
       c.ins_code?.toLowerCase().includes(search.toLowerCase()) ||
       c.ins_district?.toLowerCase().includes(search.toLowerCase());
+    // Category filter logic
     const normalizedCategory = normalizeCollegeCategory(c.ins_category);
     let matchCategory = true;
-
+    
     if (autoAllowedCategories.length) {
-      matchCategory = autoAllowedCategories.includes(normalizedCategory);
+      // Logic for option 2: If Women's Hostel Preference is checked, show ONLY female colleges
+      if (data.gender?.toLowerCase() === 'female' && data.womensHostel) {
+        matchCategory = normalizedCategory === 'female';
+      } else {
+        matchCategory = autoAllowedCategories.includes(normalizedCategory);
+      }
     }
 
     // Hostel filter
-    const matchHostel = !data.hostelRequired || c.ins_hostel?.toLowerCase() === 'yes';
+    const g = data.gender?.toLowerCase();
+    const matchHostel = !data.hostelRequired || (
+      g === 'male' ? c.ins_male_hostel?.toLowerCase() === 'yes' :
+      g === 'female' ? c.ins_female_hostel?.toLowerCase() === 'yes' :
+      (c.ins_male_hostel?.toLowerCase() === 'yes' || c.ins_female_hostel?.toLowerCase() === 'yes')
+    );
+
     return matchDistrict && matchType && matchSearch && matchCategory && matchHostel;
   });
 
