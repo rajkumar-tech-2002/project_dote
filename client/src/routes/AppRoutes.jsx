@@ -17,6 +17,7 @@ import ApplicationsList from '../pages/College/ApplicationsList';
 import ApplicationDetail from '../pages/College/ApplicationDetail';
 import ApplicationForm from '../pages/Student/ApplicationForm';
 import StudentPayment from '../pages/Student/StudentPayment';
+import PaymentStatus from '../pages/Student/PaymentStatus';
 import MyApp from '../pages/Student/MyApp';
 import QuickLinks from '../pages/Common/QuickLinks';
 
@@ -53,8 +54,7 @@ const AppRoutes = () => {
       {/* Student Routes */}
       <Route element={<ProtectedRoute role="student" />}>
         <Route path="/student/apply" element={<ApplicationForm />} />
-        <Route path="/student/payment" element={<StudentPayment />} />
-        <Route path="/student/my-application" element={<MyApp />} />
+        <Route path="/student/payment" element={<StudentPayment />} />        <Route path="/student/payment-status" element={<PaymentStatus />} />        <Route path="/student/my-application" element={<MyApp />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

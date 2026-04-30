@@ -10,6 +10,7 @@ const adminRoutes = require('./routes/admin.routes');
 const collegeRoutes = require('./routes/college.routes');
 const studentRoutes = require('./routes/student.routes');
 const masterRoutes = require('./routes/master.routes');
+const paymentRoutes = require('./routes/payment.routes');
 
 const app = express();
 
@@ -81,6 +82,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/college', collegeRoutes);
 app.use('/api/student', studentRoutes);
 app.use('/api/master', masterRoutes);
+app.use('/api/payment', paymentRoutes);
 
 app.get('/', (_req, res) => res.send('DOTE Admission Portal API is running...'));
 
