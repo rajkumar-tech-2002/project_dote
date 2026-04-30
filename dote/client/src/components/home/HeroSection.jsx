@@ -15,10 +15,10 @@ const HeroSection = () => {
     <section className="relative bg-white pt-16 pb-20 overflow-hidden border-b border-slate-100">
       {/* Background Decorative Elements */}
       <div className="absolute top-0 right-0 w-1/2 h-full bg-slate-50/50 skew-x-[-12deg] translate-x-1/4 -z-0 hidden lg:block" />
-      
+
       <div className="max-w-7xl mx-auto px-6 md:px-8 relative z-10">
         <div className="grid lg:grid-cols-2 gap-16 items-center">
-          
+
           {/* Left: Content Area */}
           <div className="space-y-8">
             <div className="inline-flex items-center gap-3 bg-blue-50 border border-blue-100 px-4 py-1.5 rounded-full shadow-sm">
@@ -54,21 +54,21 @@ const HeroSection = () => {
               >
                 Candidate Login
               </button>
-            </div>            
+            </div>
           </div>
 
           {/* Right: Featured Card */}
           <div className="relative">
             <div className="relative z-10 bg-white rounded-[32px] p-2 shadow-[0_20px_50px_rgba(0,0,0,0.08)] border border-slate-100">
-               <div className="overflow-hidden rounded-[24px]">
-                 <img 
-                    src={heroBg} 
-                    alt="Campus" 
-                    className="w-full h-auto object-contain hover:scale-105 transition-transform duration-700 block" 
-                  />
-               </div>
-               
-               {/* <div className="p-8 space-y-6">
+              <div className="overflow-hidden rounded-[24px]">
+                <img
+                  src={heroBg}
+                  alt="Campus"
+                  className="w-full h-auto object-contain hover:scale-105 transition-transform duration-700 block"
+                />
+              </div>
+
+              {/* <div className="p-8 space-y-6">
                  <h3 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-3">
                    <span className="w-8 h-1 bg-blue-600 rounded-full" />
                    Admission Highlights
@@ -90,7 +90,7 @@ const HeroSection = () => {
                  </div>
                </div> */}
             </div>
-            
+
             {/* Background floating element */}
             <div className="absolute -bottom-6 -left-6 w-32 h-32 bg-blue-600/5 rounded-full blur-3xl" />
             <div className="absolute -top-6 -right-6 w-32 h-32 bg-blue-600/5 rounded-full blur-3xl" />
