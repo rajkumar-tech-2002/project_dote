@@ -21,10 +21,10 @@ exports.initiatePayment = async (req, res) => {
         }
 
         // Validate amount (e.g. read from fee_amount or fixed amount)
-        const amount = req.query.amount || req.body.amount || 10.00; 
+        const amount = req.query.amount || req.body.amount || 1.00; 
 
         // Order ID must be unique
-        const orderId = `ORD${Date.now().toString(36).toUpperCase()}_${studentId}`;
+        const orderId = req.query.orderId || req.body.orderId || `ORD${Date.now().toString(36).toUpperCase()}_${studentId}`;
         const redirectUrl = `${backendUrl}/api/payment/ccav-callback`;
         const cancelUrl = `${backendUrl}/api/payment/ccav-callback`;
 
