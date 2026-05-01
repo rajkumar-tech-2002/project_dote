@@ -34,6 +34,8 @@ const ALLOWED_ORIGINS = [
   'https://tnpoly.in',
   'http://www.tnpoly.in',
   'https://www.tnpoly.in',
+  'https://secure.ccavenue.com',
+  'https://test.ccavenue.com',
 ];
 
 app.use(cors({
@@ -44,6 +46,9 @@ app.use(cors({
     if (/^http:\/\/localhost:\d+$/.test(origin)) return callback(null, true);
     // Allow whitelisted production origins
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    // Allow CCAvenue domains
+    if (origin === 'https://ccavenue.com' || origin.endsWith('.ccavenue.com')) return callback(null, true);
+    
     // Reject unknown origins
     callback(new Error('Not allowed by CORS'));
   },
