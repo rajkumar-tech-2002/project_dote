@@ -48,12 +48,12 @@ const Student = {
   updateStep4: async (id, d) => {
     await db.query(
       `UPDATE student_master SET 
-        last_institution_board=?, last_institution_register_no=?, last_institution_name=?, last_institution_district=?, last_institution_state=?,
+        last_institution_board=?, last_institution_register_no=?, last_institution_emis_no=?, last_institution_name=?, last_institution_district=?, last_institution_state=?,
         medium_of_instruction=?, civic_school_type=?,
         standard_studied=?, standard_school_name=?, standard_yop=?, standard_district=?, standard_state=?
       WHERE id=?`,
       [
-        d.qualifyingBoard, d.registerNumber, d.lastInstitute, d.lastInstituteDistrict, d.lastInstituteState,
+        d.qualifyingBoard, d.registerNumber, d.emisNumber, d.lastInstitute, d.lastInstituteDistrict, d.lastInstituteState,
         d.mediumOfInstruction, d.civicSchoolType,
         d.standard_studied || null, d.standard_school_name || null, d.standard_yop || null, d.standard_district || null, d.standard_state || null,
         id

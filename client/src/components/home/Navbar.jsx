@@ -36,8 +36,14 @@ const Navbar = () => {
         
         <div className="flex items-center gap-4">
           <button
+            onClick={() => navigate('/quick-links')}
+            className="text-[13px] font-bold text-slate-600 hover:text-blue-700 transition-colors uppercase tracking-widest px-2 py-2"
+          >
+            TNPA Quick Links
+          </button>
+          <button
             onClick={() => navigate('/login')}
-            className="text-[13px] font-bold text-slate-600 hover:text-blue-700 transition-colors uppercase tracking-widest px-4 py-2"
+            className="text-[13px] font-bold text-slate-600 hover:text-blue-700 transition-colors uppercase tracking-widest px-2 py-2"
           >
             Login
           </button>

@@ -10,7 +10,6 @@ const adminRoutes = require('./routes/admin.routes');
 const collegeRoutes = require('./routes/college.routes');
 const studentRoutes = require('./routes/student.routes');
 const masterRoutes = require('./routes/master.routes');
-const paymentRoutes = require('./routes/payment.routes');
 
 const app = express();
 
@@ -53,9 +52,10 @@ app.use(cors({
 }));
 
 // --- Security Headers ---
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  // Allow framing for the quick links portal (local dev and production)
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'self' http://localhost:5173 http://localhost:5174 http://tnpoly.in https://tnpoly.in");
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
@@ -81,7 +81,6 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/college', collegeRoutes);
 app.use('/api/student', studentRoutes);
 app.use('/api/master', masterRoutes);
-app.use('/api/payment', paymentRoutes);
 
 app.get('/', (_req, res) => res.send('DOTE Admission Portal API is running...'));
 
