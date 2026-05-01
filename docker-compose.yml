@@ -36,7 +36,12 @@ services:
       - JWT_SECRET=dote_admission_secret_key_2026
       - JWT_EXPIRE=24h
       - COOKIE_EXPIRE=1
-      - FRONTEND_URL=http://tnpoly.in
+      - FRONTEND_URL=https://tnpoly.in
+      - BACKEND_URL=https://tnpoly.in
+      - CCAVENUE_WORKING_KEY=${CCAVENUE_WORKING_KEY}
+      - CCAVENUE_ACCESS_CODE=${CCAVENUE_ACCESS_CODE}
+      - CCAVENUE_MERCHANT_ID=${CCAVENUE_MERCHANT_ID}
+      - CCAVENUE_URL=${CCAVENUE_URL}
     depends_on:
       db:
         condition: service_healthy

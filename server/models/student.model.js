@@ -117,21 +117,24 @@ const Student = {
     }
   },
 
-  submit: async (id, paymentId = null) => {
+  submit: async (id, paymentId = null, paymentDetails = {}) => {
     const appNo = `DOTE2026${Math.floor(1000 + Math.random() * 9000)}`;
+    const { orderId, amount } = paymentDetails;
+
     if (paymentId) {
       try {
+        // Attempt to store all details including Order ID and Amount
         await db.query(
-          'UPDATE student_master SET application_no=?, application_status=?, payment_id=? WHERE id=?',
-          [appNo, 'Submitted', paymentId, id]
+          'UPDATE student_master SET application_no=?, application_status=?, payment_id=?, payment_order_id=?, payment_amount=?, payment_date=NOW() WHERE id=?',
+          [appNo, 'Submitted', paymentId, orderId || null, amount || null, id]
         );
       } catch (e) {
+        // Fallback: If new columns don't exist yet, just store the basic payment_id
         if (e.code === 'ER_BAD_FIELD_ERROR' || e.errno === 1054) {
-          await db.query('UPDATE student_master SET application_no=?, application_status=? WHERE id=?', [
-            appNo,
-            'Submitted',
-            id,
-          ]);
+          await db.query(
+            'UPDATE student_master SET application_no=?, application_status=?, payment_id=? WHERE id=?',
+            [appNo, 'Submitted', paymentId, id]
+          );
         } else {
           throw e;
         }
