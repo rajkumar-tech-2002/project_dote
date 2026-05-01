@@ -3,7 +3,6 @@ import ProtectedRoute from './ProtectedRoute';
 import Home from '../pages/Home';
 import Login from '../pages/Auth/Login';
 import Register from '../pages/Auth/Register';
-import StudentResetPassword from '../pages/Auth/StudentResetPassword';
 import AdminDashboard from '../pages/Admin/Dashboard';
 import ManageColleges from '../pages/Admin/ManageColleges';
 import MasterData from '../pages/Admin/MasterData';
@@ -17,6 +16,7 @@ import ApplicationsList from '../pages/College/ApplicationsList';
 import ApplicationDetail from '../pages/College/ApplicationDetail';
 import ApplicationForm from '../pages/Student/ApplicationForm';
 import StudentPayment from '../pages/Student/StudentPayment';
+import PaymentStatus from '../pages/Student/PaymentStatus';
 import MyApp from '../pages/Student/MyApp';
 import QuickLinks from '../pages/Common/QuickLinks';
 
@@ -27,7 +27,6 @@ const AppRoutes = () => {
       <Route path="/quick-links" element={<QuickLinks />} />
       <Route path="/login" element={<Login />} />
       <Route path="/student-register" element={<Register />} />
-      <Route path="/student/reset-password" element={<StudentResetPassword />} />
 
       {/* Admin Routes */}
       <Route element={<ProtectedRoute role="admin" />}>
@@ -54,6 +53,7 @@ const AppRoutes = () => {
       <Route element={<ProtectedRoute role="student" />}>
         <Route path="/student/apply" element={<ApplicationForm />} />
         <Route path="/student/payment" element={<StudentPayment />} />
+        <Route path="/student/payment-status" element={<PaymentStatus />} />
         <Route path="/student/my-application" element={<MyApp />} />
       </Route>
 

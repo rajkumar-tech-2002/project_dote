@@ -1,5 +1,6 @@
 const db = require('../config/db.config');
 const Student = require('../models/student.model');
+const { sendApplicationStatusSMS } = require('../services/sms.service');
 const Application = require('../models/application.model');
 const SUCCESS_PAYMENT_STATES = ['paid', 'success', 'successful', 'completed', 'captured'];
 const PAYMENT_STATUS_COLUMNS = ['payment_status', 'payment_state', 'payment_flag'];
@@ -145,11 +146,28 @@ const updateApplicationStatus = async (req, res) => {
       return res.status(400).json({ message: 'Invalid status value' });
     }
 
-    // Update the record internally; this relies on the newly injected application_status DB column hook!
     await db.query(
       'UPDATE student_master SET application_status = ? WHERE id = ?', 
       [status, id]
     );
+
+    // Fetch student details for SMS notification
+    const student = await Student.findById(id);
+    if (student && student.mobile) {
+      // Map College Status to SMS Template Keys
+      const statusMap = {
+        'Approved': 'SUCCESS',
+        'Pending': 'PENDING',
+        'Rejected': 'FAILED'
+      };
+      
+      const smsKey = statusMap[status];
+      if (smsKey) {
+        // Trigger SMS (Non-blocking)
+        sendApplicationStatusSMS(student.mobile, student.student_name, smsKey)
+          .catch(err => console.error('[SMS Status Trigger Error]', err));
+      }
+    }
     
     res.status(200).json({ success: true, message: `Application ${status} successfully` });
   } catch (err) {

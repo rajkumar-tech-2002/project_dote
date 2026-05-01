@@ -1,6 +1,7 @@
 const Student = require('../models/student.model');
 const Application = require('../models/application.model');
 const db = require('../config/db.config');
+const { sendApplicationStatusSMS } = require('../services/sms.service');
 const path = require('path');
 const fs = require('fs');
 
@@ -225,6 +226,14 @@ const submitApplication = async (req, res) => {
 
     const paymentId = req.body && req.body.paymentId != null ? String(req.body.paymentId).trim() : null;
     const appNo = await Student.submit(id, paymentId || null);
+
+    // Fetch updated student details for SMS
+    const updatedStudent = await Student.findById(id);
+    if (updatedStudent && updatedStudent.mobile) {
+      // Trigger SMS (Non-blocking)
+      sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
+        .catch(err => console.error('[SMS Trigger Error]', err));
+    }
 
     const draftDir = path.join(__dirname, '..', 'uploads', `student-${id}`);
     const finalDir = path.join(__dirname, '..', 'uploads', appNo);

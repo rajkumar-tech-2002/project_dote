@@ -5,6 +5,7 @@ const Institution = require('../models/institution.model');
 const Student = require('../models/student.model');
 const User = require('../models/user.model');
 const { sendMail } = require('../services/mail.service');
+const { sendOTPviaSMS } = require('../services/sms.service');
 
 /**
  * Helper: safely convert a DB password value to string.
@@ -379,108 +380,186 @@ const changePassword = async (req, res) => {
   }
 };
 
-
-/** Student-only: request password reset email (verification link). */
-const studentForgotPassword = async (req, res) => {
+/**
+ * Send OTP for Password Reset
+ */
+const sendOTP = async (req, res) => {
   try {
-    const emailRaw = req.body?.email != null ? String(req.body.email).trim() : '';
-    if (!emailRaw || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw)) {
-      return res.status(400).json({ success: false, message: 'Please enter a valid email address' });
+    const mobileRaw = req.body?.mobile != null ? String(req.body.mobile).trim() : '';
+    const mobileNorm = normalizeMobile(mobileRaw);
+
+    if (!mobileNorm || mobileNorm.length < 10) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid 10-digit mobile number' });
     }
 
+    // Validate mobile exists in student_master
     const [[student]] = await db.query(
-      'SELECT id, student_name, email FROM student_master WHERE email IS NOT NULL AND LOWER(TRIM(email)) = LOWER(?) LIMIT 1',
-      [emailRaw]
+      'SELECT id FROM student_master WHERE mobile IS NOT NULL AND (mobile = ? OR RIGHT(mobile, 10) = ?) LIMIT 1',
+      [mobileNorm, mobileNorm]
     );
 
-    const genericMsg =
-      'If an account exists for this email, we have sent password reset instructions. Check your inbox and spam folder.';
+    // Generic response for Security Rule 5: Prevent Mobile Enumeration
+    const genericSuccessMsg = 'If an account exists for this number, an OTP has been sent.';
 
     if (!student) {
-      return res.json({ success: true, message: genericMsg });
+      return res.status(200).json({ success: true, message: genericSuccessMsg });
     }
 
-    const token = jwt.sign(
-      { purpose: 'student_pwd_reset', studentId: student.id },
-      process.env.JWT_SECRET,
-      { expiresIn: '1h' }
+    // Security Rule 1: 60 Seconds Cooldown
+    const [[lastRequest]] = await db.query(
+      'SELECT created_at FROM password_reset_otp WHERE mobile = ? ORDER BY created_at DESC LIMIT 1',
+      [mobileNorm]
+    );
+    if (lastRequest && (new Date() - new Date(lastRequest.created_at)) < 60000) {
+      return res.status(429).json({ success: false, message: 'Please wait 60 seconds before requesting a new OTP.' });
+    }
+
+    // Security Rule 2: Max 3 OTP requests per hour
+    const [[hourCount]] = await db.query(
+      'SELECT COUNT(*) as count FROM password_reset_otp WHERE mobile = ? AND created_at > NOW() - INTERVAL 1 HOUR',
+      [mobileNorm]
+    );
+    if (hourCount.count >= 3) {
+      return res.status(429).json({ success: false, message: 'Hourly limit reached. Please try again later.' });
+    }
+
+    // Security Rule 3: Max 5 OTP requests per 24 hours
+    const [[dayCount]] = await db.query(
+      'SELECT COUNT(*) as count FROM password_reset_otp WHERE mobile = ? AND created_at > NOW() - INTERVAL 24 HOUR',
+      [mobileNorm]
+    );
+    if (dayCount.count >= 5) {
+      return res.status(429).json({ success: false, message: 'Daily limit reached. Please try again tomorrow.' });
+    }
+
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiryTime = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+    // Security Rule 7: SMS Failure Handling (Send SMS before saving to DB)
+    try {
+      await sendOTPviaSMS(mobileNorm, otp);
+    } catch (smsErr) {
+      console.error('[sendOTP] SMS failed:', smsErr);
+      return res.status(502).json({ success: false, message: 'Failed to deliver OTP. Please try again later.' });
+    }
+
+    // Security Rule 6: Invalidate any previous unused OTPs for this mobile
+    await db.query('UPDATE password_reset_otp SET expiry_time = NOW() WHERE mobile = ? AND is_verified = FALSE AND is_used = FALSE', [mobileNorm]);
+
+    // Store OTP
+    await db.query(
+      'INSERT INTO password_reset_otp (mobile, otp, expiry_time) VALUES (?, ?, ?)',
+      [mobileNorm, otp, expiryTime]
     );
 
-    const frontend = String(process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
-    const resetLink = `${frontend}/student/reset-password?token=${encodeURIComponent(token)}`;
-
-    let mailResult;
-    try {
-      mailResult = await sendMail({
-        to: emailRaw,
-        subject: 'DOTE Admission Portal — reset your password',
-        text: `Hello,\n\nReset your password by opening this link (valid for 1 hour):\n${resetLink}\n\nIf you did not request this, ignore this email.`,
-        html: `<p>Hello,</p><p>You requested to reset your password for the <strong>DOTE Admission Portal</strong> (student account).</p><p><a href="${resetLink}">Click here to set a new password</a></p><p>This link expires in one hour.</p><p>If you did not request this, you can ignore this email.</p>`,
-      });
-    } catch (mailErr) {
-      console.error('[studentForgotPassword] SMTP send failed:', mailErr.message || mailErr);
-      return res.status(502).json({
-        success: false,
-        message:
-          'Could not send the email. The administrator must set valid SMTP settings in server/.env (SMTP_HOST, SMTP_USER, SMTP_PASS) and restart the API.',
-      });
-    }
-
-    const payload = { success: true, message: genericMsg };
-    if (process.env.NODE_ENV !== 'production' && mailResult && mailResult.skipped) {
-      payload.devResetLink = resetLink;
-      payload.devHint =
-        'SMTP not configured — email was not sent. Use devResetLink locally only to test the reset page.';
-    }
-
-    res.json(payload);
+    res.json({ success: true, message: genericSuccessMsg });
   } catch (err) {
-    console.error('[studentForgotPassword]', err);
-    res.status(500).json({ success: false, message: 'Could not process request. Try again later.' });
+    console.error('[sendOTP]', err);
+    res.status(500).json({ success: false, message: 'Server error while sending OTP' });
   }
 };
 
-/** Student-only: complete reset using token from email link. */
-const studentResetPasswordWithToken = async (req, res) => {
+/**
+ * Verify OTP
+ */
+const verifyOTP = async (req, res) => {
   try {
-    const token = req.body?.token != null ? String(req.body.token).trim() : '';
-    const newPassword = req.body?.newPassword != null ? String(req.body.newPassword).trim() : '';
+    const { mobile, otp } = req.body;
+    const mobileNorm = normalizeMobile(mobile);
 
-    if (!token || !newPassword) {
-      return res.status(400).json({ success: false, message: 'Token and new password are required' });
+    if (!mobileNorm || !otp) {
+      return res.status(400).json({ success: false, message: 'Mobile and OTP are required' });
     }
+
+    // Check OTP record
+    const [[record]] = await db.query(
+      'SELECT id, otp, attempts FROM password_reset_otp WHERE mobile = ? AND is_verified = FALSE AND is_used = FALSE AND expiry_time > NOW() ORDER BY created_at DESC LIMIT 1',
+      [mobileNorm]
+    );
+
+    if (!record) {
+      return res.status(400).json({ success: false, message: 'OTP expired or not found. Please request a new one.' });
+    }
+
+    // Security Rule 4: Max 3 wrong attempts per OTP
+    if (record.attempts >= 3) {
+      return res.status(400).json({ success: false, message: 'Too many failed attempts. This OTP is now invalid.' });
+    }
+
+    if (record.otp !== otp) {
+      // Increment attempt count
+      await db.query('UPDATE password_reset_otp SET attempts = attempts + 1 WHERE id = ?', [record.id]);
+      const remaining = 2 - record.attempts;
+      return res.status(400).json({ 
+        success: false, 
+        message: `Invalid OTP. ${remaining > 0 ? remaining + ' attempts remaining.' : 'Last attempt!'}` 
+      });
+    }
+
+    // Mark as verified
+    await db.query('UPDATE password_reset_otp SET is_verified = TRUE WHERE id = ?', [record.id]);
+
+    res.json({ success: true, message: 'OTP verified successfully' });
+  } catch (err) {
+    console.error('[verifyOTP]', err);
+    res.status(500).json({ success: false, message: 'Server error while verifying OTP' });
+  }
+};
+
+/**
+ * Reset Password via OTP
+ */
+const resetPasswordOTP = async (req, res) => {
+  try {
+    const { mobile, otp, newPassword, confirmPassword } = req.body;
+    const mobileNorm = normalizeMobile(mobile);
+
+    if (!mobileNorm || !otp || !newPassword || !confirmPassword) {
+      return res.status(400).json({ success: false, message: 'All fields are required' });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'Passwords do not match' });
+    }
+
     if (newPassword.length < 6) {
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters' });
     }
 
-    let decoded;
-    try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
-    } catch {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid or expired reset link. Please request a new password reset from the login page.',
-      });
+    // Check if OTP was verified and not used
+    const [[record]] = await db.query(
+      'SELECT id FROM password_reset_otp WHERE mobile = ? AND otp = ? AND is_verified = TRUE AND is_used = FALSE LIMIT 1',
+      [mobileNorm, otp]
+    );
+
+    if (!record) {
+      return res.status(400).json({ success: false, message: 'Action not authorized. Please verify OTP first.' });
     }
 
-    if (decoded.purpose !== 'student_pwd_reset' || !decoded.studentId) {
-      return res.status(400).json({ success: false, message: 'Invalid reset link' });
-    }
-
+    // Hash password
     const hashed = await bcrypt.hash(newPassword, 10);
-    const [result] = await db.query('UPDATE student_master SET password = ? WHERE id = ?', [
-      hashed,
-      decoded.studentId,
-    ]);
+
+    // Update student_master
+    const [result] = await db.query(
+      'UPDATE student_master SET password = ? WHERE mobile IS NOT NULL AND (mobile = ? OR RIGHT(mobile, 10) = ?)',
+      [hashed, mobileNorm, mobileNorm]
+    );
 
     if (!result.affectedRows) {
       return res.status(404).json({ success: false, message: 'Account not found' });
     }
 
-    res.json({ success: true, message: 'Password updated. You can log in now.' });
+    // Security Rule 8: Mark OTP as used to prevent replay attacks
+    await db.query('UPDATE password_reset_otp SET is_used = TRUE WHERE id = ?', [record.id]);
+    
+    // Cleanup other records for this mobile to keep DB healthy
+    await db.query('DELETE FROM password_reset_otp WHERE mobile = ? AND (is_used = TRUE OR expiry_time < NOW())', [mobileNorm]);
+
+    res.json({ success: true, message: 'Password reset successful. You can now log in.' });
   } catch (err) {
-    console.error('[studentResetPasswordWithToken]', err);
-    res.status(500).json({ success: false, message: 'Server error' });
+    console.error('[resetPasswordOTP]', err);
+    res.status(500).json({ success: false, message: 'Server error during password reset' });
   }
 };
 
@@ -489,7 +568,8 @@ module.exports = {
   login,
   logout,
   changePassword,
-  studentForgotPassword,
-  studentResetPasswordWithToken,
+  sendOTP,
+  verifyOTP,
+  resetPasswordOTP,
 };
 

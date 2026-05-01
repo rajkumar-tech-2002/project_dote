@@ -22,6 +22,19 @@ uploadDirs.forEach(dir => {
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+  
+  // Background Security Task: Cleanup expired OTPs every 1 hour
+  const db = require('./config/db.config');
+  setInterval(async () => {
+    try {
+      const [result] = await db.query('DELETE FROM password_reset_otp WHERE expiry_time < NOW() OR is_used = TRUE');
+      if (result.affectedRows > 0) {
+        console.log(`🧹 Security Cleanup: Deleted ${result.affectedRows} expired/used OTP records.`);
+      }
+    } catch (err) {
+      console.error('Cleanup task failed:', err);
+    }
+  }, 60 * 60 * 1000); 
 });
 
 // Graceful shutdown
