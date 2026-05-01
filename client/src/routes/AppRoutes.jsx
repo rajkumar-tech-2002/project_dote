@@ -3,7 +3,6 @@ import ProtectedRoute from './ProtectedRoute';
 import Home from '../pages/Home';
 import Login from '../pages/Auth/Login';
 import Register from '../pages/Auth/Register';
-import StudentResetPassword from '../pages/Auth/StudentResetPassword';
 import AdminDashboard from '../pages/Admin/Dashboard';
 import ManageColleges from '../pages/Admin/ManageColleges';
 import MasterData from '../pages/Admin/MasterData';
@@ -27,7 +26,6 @@ const AppRoutes = () => {
       <Route path="/quick-links" element={<QuickLinks />} />
       <Route path="/login" element={<Login />} />
       <Route path="/student-register" element={<Register />} />
-      <Route path="/student/reset-password" element={<StudentResetPassword />} />
 
       {/* Admin Routes */}
       <Route element={<ProtectedRoute role="admin" />}>

@@ -63,12 +63,28 @@ const Login = () => {
   const [formData, setFormData] = useState({ identifier: '', password: '' });
   const [studentLoginView, setStudentLoginView] = useState('login');
   const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotMobile, setForgotMobile] = useState('');
+  const [forgotOTP, setForgotOTP] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [resendTimer, setResendTimer] = useState(0);
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotSentDevLink, setForgotSentDevLink] = useState('');
   const [toast, setToast] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let interval;
+    if (resendTimer > 0) {
+      interval = setInterval(() => {
+        setResendTimer((prev) => prev - 1);
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [resendTimer]);
 
   const roleConfigs = {
     admin: {
@@ -131,26 +147,76 @@ const Login = () => {
     }
   };
 
-  const handleForgotSubmit = async (e) => {
+  const handleSendOTP = async (e) => {
     e.preventDefault();
-    const emailTrim = forgotEmail.trim();
-    if (!emailTrim) {
-      setToast({ message: 'Enter the email you used when registering.', type: 'error' });
+    if (!forgotMobile || forgotMobile.length < 10) {
+      setToast({ message: 'Enter a valid 10-digit mobile number.', type: 'error' });
       return;
     }
     setForgotLoading(true);
-    setForgotSentDevLink('');
     try {
-      const res = await axios.post('/api/auth/student/forgot-password', { email: emailTrim });
+      const res = await axios.post('/api/auth/student/send-otp', { mobile: forgotMobile });
       if (res.data.success) {
-        setStudentLoginView('forgotSent');
-        if (res.data.devResetLink && import.meta.env.DEV) {
-          setForgotSentDevLink(res.data.devResetLink);
-        }
+        setStudentLoginView('forgot-otp');
+        setResendTimer(60);
         setToast({ message: res.data.message, type: 'success' });
       }
     } catch (err) {
-      setToast({ message: err.response?.data?.message || 'Error occurred', type: 'error' });
+      setToast({ message: err.response?.data?.message || 'Error sending OTP', type: 'error' });
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleVerifyOTP = async (e) => {
+    e.preventDefault();
+    if (!forgotOTP || forgotOTP.length < 6) {
+      setToast({ message: 'Enter the 6-digit OTP.', type: 'error' });
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await axios.post('/api/auth/student/verify-otp', { mobile: forgotMobile, otp: forgotOTP });
+      if (res.data.success) {
+        setStudentLoginView('forgot-reset');
+        setToast({ message: res.data.message, type: 'success' });
+      }
+    } catch (err) {
+      setToast({ message: err.response?.data?.message || 'Invalid or expired OTP', type: 'error' });
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (forgotNewPassword.length < 6) {
+      setToast({ message: 'Password must be at least 6 characters.', type: 'error' });
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setToast({ message: 'Passwords do not match.', type: 'error' });
+      return;
+    }
+    setForgotLoading(true);
+    try {
+      const res = await axios.post('/api/auth/student/reset-password-otp', {
+        mobile: forgotMobile,
+        otp: forgotOTP,
+        newPassword: forgotNewPassword,
+        confirmPassword: forgotConfirmPassword
+      });
+      if (res.data.success) {
+        setToast({ message: res.data.message, type: 'success' });
+        setStudentLoginView('login');
+        // Reset forgot state
+        setForgotMobile('');
+        setForgotOTP('');
+        setForgotNewPassword('');
+        setForgotConfirmPassword('');
+      }
+    } catch (err) {
+      setToast({ message: err.response?.data?.message || 'Error resetting password', type: 'error' });
     } finally {
       setForgotLoading(false);
     }
@@ -227,18 +293,18 @@ const Login = () => {
         <div className="w-full max-w-md space-y-8">
           <div className="text-center lg:text-left">
             <h2 className="text-3xl font-black text-slate-900 tracking-tight">
-              {role === 'student' && studentLoginView === 'forgot'
+              {role === 'student' && (studentLoginView === 'forgot' || studentLoginView === 'forgot-otp' || studentLoginView === 'forgot-reset')
                 ? 'Reset Password'
-                : role === 'student' && studentLoginView === 'forgotSent'
-                  ? 'Check Email'
-                  : 'Welcome Back'}
+                : 'Welcome Back'}
             </h2>
             <p className="text-slate-500 font-medium mt-2">
               {role === 'student' && studentLoginView === 'forgot'
-                ? 'Enter your email to receive a reset link.'
-                : role === 'student' && studentLoginView === 'forgotSent'
-                  ? 'Verification link sent to your email.'
-                  : 'Please sign in to your official account'}
+                ? 'Enter your mobile number to receive an OTP.'
+                : role === 'student' && studentLoginView === 'forgot-otp'
+                  ? 'Enter the 6-digit OTP sent to your mobile.'
+                  : role === 'student' && studentLoginView === 'forgot-reset'
+                    ? 'Set your new login password.'
+                    : 'Please sign in to your official account'}
             </p>
           </div>
 
@@ -277,53 +343,147 @@ const Login = () => {
               </button>
             </div>
           ) : (
-            <form onSubmit={studentLoginView === 'forgot' ? handleForgotSubmit : handleSubmit} className="space-y-5">
-              <div className="space-y-2">
-                <label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.1em] px-1">
-                  {studentLoginView === 'forgot' ? 'Email Address' : (role === 'student' ? 'Email or Mobile' : role === 'college' ? 'Institution Code' : 'User ID')}
-                </label>
-                <input
-                  type={studentLoginView === 'forgot' ? 'email' : 'text'}
-                  name={studentLoginView === 'forgot' ? 'forgotEmail' : 'identifier'}
-                  value={studentLoginView === 'forgot' ? forgotEmail : formData.identifier}
-                  onChange={studentLoginView === 'forgot' ? (e) => setForgotEmail(e.target.value) : handleInputChange}
-                  placeholder={studentLoginView === 'forgot' ? 'Enter email' : 'Username'}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-300"
-                />
-              </div>
+            <form 
+              onSubmit={
+                studentLoginView === 'forgot' ? handleSendOTP : 
+                studentLoginView === 'forgot-otp' ? handleVerifyOTP : 
+                studentLoginView === 'forgot-reset' ? handleResetPassword : 
+                handleSubmit
+              } 
+              className="space-y-5"
+            >
+              {studentLoginView === 'forgot' && (
+                <div className="space-y-2">
+                  <label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.1em] px-1">
+                    Mobile Number
+                  </label>
+                  <input
+                    type="tel"
+                    value={forgotMobile}
+                    onChange={(e) => setForgotMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="Enter 10-digit mobile number"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-300"
+                    required
+                  />
+                </div>
+              )}
 
-              {studentLoginView !== 'forgot' && (
+              {studentLoginView === 'forgot-otp' && (
                 <div className="space-y-2">
                   <div className="flex items-center justify-between px-1">
-                    <label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.1em]">Password</label>
-                    {role === 'student' && (
-                      <button
-                        type="button"
-                        onClick={() => setStudentLoginView('forgot')}
-                        className="text-[11px] font-bold text-blue-600 hover:text-blue-800"
-                      >
-                        Forgot?
-                      </button>
-                    )}
-                  </div>
-                  <div className="relative group">
-                    <input
-                      type={showPassword ? "text" : "password"}
-                      name="password"
-                      value={formData.password}
-                      onChange={handleInputChange}
-                      placeholder="••••••••"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-300 pr-12"
-                    />
+                    <label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.1em]">
+                      Enter OTP
+                    </label>
                     <button
                       type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 transition-colors"
+                      disabled={resendTimer > 0 || forgotLoading}
+                      onClick={handleSendOTP}
+                      className={`text-[11px] font-bold ${resendTimer > 0 ? 'text-slate-400' : 'text-blue-600 hover:text-blue-800'}`}
                     >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      {resendTimer > 0 ? `Resend in ${resendTimer}s` : 'Resend OTP'}
                     </button>
                   </div>
+                  <input
+                    type="text"
+                    value={forgotOTP}
+                    onChange={(e) => setForgotOTP(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="6-digit OTP"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-center text-lg font-bold tracking-[0.5em] text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-300 placeholder:tracking-normal"
+                    required
+                  />
                 </div>
+              )}
+
+              {studentLoginView === 'forgot-reset' && (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.1em] px-1">
+                      New Password
+                    </label>
+                    <div className="relative group">
+                      <input
+                        type={showNewPassword ? "text" : "password"}
+                        value={forgotNewPassword}
+                        onChange={(e) => setForgotNewPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-300 pr-12"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword(!showNewPassword)}
+                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 transition-colors"
+                      >
+                        {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.1em] px-1">
+                      Confirm Password
+                    </label>
+                    <input
+                      type="password"
+                      value={forgotConfirmPassword}
+                      onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-300"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              {studentLoginView === 'login' && (
+                <>
+                  <div className="space-y-2">
+                    <label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.1em] px-1">
+                      {(role === 'student' ? 'Email or Mobile' : role === 'college' ? 'Institution Code' : 'User ID')}
+                    </label>
+                    <input
+                      type="text"
+                      name="identifier"
+                      value={formData.identifier}
+                      onChange={handleInputChange}
+                      placeholder="Username"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-300"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.1em]">Password</label>
+                      {role === 'student' && (
+                        <button
+                          type="button"
+                          onClick={() => setStudentLoginView('forgot')}
+                          className="text-[11px] font-bold text-blue-600 hover:text-blue-800"
+                        >
+                          Forgot?
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative group">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        name="password"
+                        value={formData.password}
+                        onChange={handleInputChange}
+                        placeholder="••••••••"
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-sm font-semibold text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-300 pr-12"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 transition-colors"
+                      >
+                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                  </div>
+                </>
               )}
 
               <button
@@ -331,7 +491,12 @@ const Login = () => {
                 disabled={isLoading || forgotLoading}
                 className={`w-full bg-linear-to-r ${config.gradient} text-white font-bold py-3.5 rounded-xl shadow-lg shadow-blue-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-70 text-sm tracking-wide uppercase`}
               >
-                {isLoading || forgotLoading ? 'Processing...' : (studentLoginView === 'forgot' ? 'Send Reset Link' : 'Sign In')}
+                {isLoading || forgotLoading ? 'Processing...' : (
+                  studentLoginView === 'forgot' ? 'Send OTP' : 
+                  studentLoginView === 'forgot-otp' ? 'Verify OTP' : 
+                  studentLoginView === 'forgot-reset' ? 'Reset Password' : 
+                  'Sign In'
+                )}
               </button>
             </form>
           )}
@@ -351,7 +516,7 @@ const Login = () => {
             </div>
           )}
 
-          {studentLoginView === 'forgot' && (
+          {(studentLoginView === 'forgot' || studentLoginView === 'forgot-otp' || studentLoginView === 'forgot-reset') && (
              <button
               type="button"
               onClick={() => setStudentLoginView('login')}
