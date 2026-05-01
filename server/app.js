@@ -48,7 +48,6 @@ app.use(cors({
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
     // Allow CCAvenue subdomains for payment callbacks
     if (origin.endsWith('.ccavenue.com')) return callback(null, true);
-    
     // Reject unknown origins
     callback(new Error('Not allowed by CORS'));
   },
