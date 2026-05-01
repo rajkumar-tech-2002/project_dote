@@ -86,6 +86,7 @@ exports.ccavCallback = async (req, res) => {
         const trackingId = params.get('tracking_id');
         const studentId = params.get('merchant_param1');
         const orderId = params.get('order_id');
+        const amount = params.get('amount');
 
         if (!studentId) {
             console.error('Missing studentId in CCAvenue response (merchant_param1)');
@@ -93,13 +94,12 @@ exports.ccavCallback = async (req, res) => {
         }
 
         if (orderStatus === 'Success') {
-            // Apply submit logic locally just like our mocked out flow did
-            // Passing the trackingId as paymentId
-            const appNo = await Student.submit(studentId, trackingId);
+            // Passing Tracking ID as the primary paymentId, and the others as metadata
+            const appNo = await Student.submit(studentId, trackingId, { 
+                orderId, 
+                amount 
+            });
             
-            // Note: the remapDocumentPathsToApplicationNo function is currently inside student.controller
-            // If you want to remap documents, you might need to extract that function and call it here.
-            // For now, redirect to success screen on frontend with state:
             return res.redirect(`${frontendUrl}/student/payment-status?status=Success&appNo=${appNo}&trackingId=${trackingId}`);
         } else {
             // Failure or Aborted logic
