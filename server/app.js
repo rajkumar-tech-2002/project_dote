@@ -63,7 +63,12 @@ const corsAllowAll = cors({ origin: true, credentials: true });
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
-app.use(corsWhitelist);
+// Apply corsWhitelist globally, but SKIP it for the CCAvenue callback.
+// The callback route uses corsAllowAll (applied directly on the route below).
+app.use((req, res, next) => {
+  if (req.path === '/api/payment/ccav-callback') return next(); // skip whitelist for CCAvenue
+  corsWhitelist(req, res, next);
+});
 
 // Security headers
 app.use((req, res, next) => {
