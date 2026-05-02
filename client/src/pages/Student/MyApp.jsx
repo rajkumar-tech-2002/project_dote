@@ -5,6 +5,17 @@ import { FileText, CheckCircle, Download, Clock, MapPin, Phone, Mail, User } fro
 import axios from 'axios';
 import { downloadOfficialPDF } from '../../utils/pdfDownload';
 
+const formatDate = (dateStr) => {
+  if (!dateStr) return '—';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
+  } catch (e) {
+    return dateStr;
+  }
+};
+
 const MyApp = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
