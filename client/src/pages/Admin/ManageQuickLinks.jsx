@@ -12,7 +12,7 @@ const ManageQuickLinks = () => {
   const [dragActive, setDragActive] = useState(false);
   const [selectedPreview, setSelectedPreview] = useState(null);
 
-  const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+  const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
   const UPLOADS_BASE_URL = API_BASE_URL.replace('/api', '/uploads/tnpa-quick-links');
 
   const fetchLinks = async () => {
