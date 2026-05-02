@@ -1,6 +1,7 @@
 const { encrypt, decrypt } = require('../utils/ccavutil');
 const Student = require('../models/student.model');
 const crypto = require('crypto');
+const Master = require('../models/master.model');
 const db = require('../config/db.config');
 const qs = require('querystring');
 
@@ -125,9 +126,42 @@ exports.ccavCallback = async (req, res) => {
             return res.redirect(`${frontendUrl}/student/payment?error=Student record missing`);
         }
 
-        // Recalculate expected amount based on community (SC/ST/SCA pay 0, others pay 1)
-        // Note: In production, this should ideally be queried from fees_master table
-        const expectedAmount = (['SC', 'ST', 'SCA'].includes(student.community)) ? 0.00 : 1.00;
+        // Recalculate expected amount based on community and college choices
+        const feeList = await Master.getAllFees();
+        const envFee = Number(process.env.DEFAULT_APPLICATION_FEE || process.env.APPLICATION_FEE || 500);
+        const defaultBaseFee = Number.isFinite(envFee) && envFee >= 0 ? Math.round(envFee) : 500;
+        
+        const c = (student.community || '').trim().toLowerCase();
+        const sc_st_sca = ['sc', 'st', 'sca'].includes(c);
+        
+        let baseFee = defaultBaseFee;
+        if (sc_st_sca) {
+            baseFee = 0;
+        } else if (c === 'mbc' || c === 'mbc/dnc' || c === 'mbc & dnc') {
+            baseFee = 150; // Special requirement for MBC
+        } else {
+            const row = feeList.find(f => f.community && f.community.trim().toLowerCase() === c);
+            if (row && Number.isFinite(Number(row.fees))) {
+                baseFee = Math.round(Number(row.fees));
+            }
+        }
+
+        // Count selected colleges
+        let collegeCount = 0;
+        try {
+            const prefs = JSON.parse(student.college_choices || '[]');
+            collegeCount = Array.isArray(prefs) ? prefs.filter(Boolean).length : 0;
+        } catch (e) {
+            console.error("❌ Error parsing college_choices:", e.message);
+            collegeCount = 0;
+        }
+
+        // Total Fee = Base Fee * Number of Colleges
+        // If no colleges selected yet, we assume 1 for the baseline if they reached this stage
+        const effectiveCount = collegeCount > 0 ? collegeCount : 1;
+        const expectedAmount = baseFee * effectiveCount;
+
+        console.log(`🔍 Verification for Student ${studentId}: Community=${c}, BaseFee=${baseFee}, Colleges=${effectiveCount}, Expected=${expectedAmount}, Received=${amount}`);
 
         if (parseFloat(amount) !== parseFloat(expectedAmount)) {
             console.error(`❌ SECURITY ALERT: Amount Tampering Detected! Expected: ${expectedAmount}, Received: ${amount}`);
