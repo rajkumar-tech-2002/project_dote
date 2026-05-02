@@ -27,6 +27,11 @@ async function sendMail({ to, subject, text, html, attachments = [] }) {
         ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
         : undefined,
     tls: tlsReject ? undefined : { rejectUnauthorized: false },
+    connectionTimeout: 10000, // 10 seconds
+    greetingTimeout: 10000,   // 10 seconds
+    socketTimeout: 20000,     // 20 seconds
+    debug: true,
+    logger: true
   });
 
   try {
