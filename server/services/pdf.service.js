@@ -23,7 +23,7 @@ const addFooter = (doc) => {
   const pages = doc.bufferedPageRange();
   for (let i = 0; i < pages.count; i++) {
     doc.switchToPage(i);
-    doc.fontSize(8).font('Helvetica-Oblique')
+    doc.fontSize(8).font('Times-Italic')
        .text('GENERATED ON: ' + new Date().toLocaleString(), 70, 780);
     doc.text(`PAGE ${i + 1} / ${pages.count}`, 480, 780);
   }
@@ -44,13 +44,13 @@ const checkPage = (doc, currentY, threshold = 720) => {
  * Helper to draw a key-value row
  */
 const drawRow = (doc, label, value, y) => {
-  doc.font('Helvetica').fontSize(9).text(label, 70, y);
-  doc.font('Helvetica').fontSize(9).text(':', 240, y);
+  doc.font('Times-Roman').fontSize(9).text(label, 70, y);
+  doc.font('Times-Roman').fontSize(9).text(':', 240, y);
   
   let displayValue = value;
   if (label === 'DATE OF BIRTH') displayValue = formatDate(value);
 
-  doc.font('Helvetica-Bold').fontSize(9).text(String(displayValue || '--').toUpperCase(), 260, y, { width: 280 });
+  doc.font('Times-Bold').fontSize(9).text(String(displayValue || '--').toUpperCase(), 260, y, { width: 280 });
   return y + 16;
 };
 
@@ -72,11 +72,11 @@ const generateApplicationPDF = async (student, marks) => {
       doc.image(logoPath, 70, 45, { width: 60 });
     }
 
-    doc.fontSize(14).font('Helvetica-Bold').text('APPLICATION FORM FOR ADMISSION TO', 140, 55, { align: 'center', width: 350 });
-    doc.fontSize(14).font('Helvetica-Bold').text('GOVERNMENT', 140, 72, { align: 'center', width: 350 });
-    doc.fontSize(14).font('Helvetica-Bold').text('POLYTECHNIC COLLEGE 2025', 140, 89, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('APPLICATION FORM FOR ADMISSION TO', 140, 55, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('GOVERNMENT', 140, 72, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('POLYTECHNIC COLLEGE 2025', 140, 89, { align: 'center', width: 350 });
     
-    doc.fontSize(10).font('Helvetica-Bold').text(`APPLICATION NO : ${student.application_no || '--'}`, 380, 130);
+    doc.fontSize(10).font('Times-Bold').text(`APPLICATION NO : ${student.application_no || '--'}`, 380, 130);
     doc.moveTo(50, 150).lineTo(545, 150).lineWidth(1.5).stroke();
 
     // --- Details ---
@@ -106,12 +106,12 @@ const generateApplicationPDF = async (student, marks) => {
 
     // --- Photo Box ---
     doc.rect(420, 170, 90, 110).stroke();
-    doc.fontSize(8).font('Helvetica').text('Photo', 450, 220);
+    doc.fontSize(8).font('Times-Roman').text('Photo', 450, 220);
 
     // --- Special Reservation Table ---
     y += 15;
     y = checkPage(doc, y);
-    doc.font('Helvetica-Bold').fontSize(10).text('SPECIAL RESERVATION', 70, y);
+    doc.font('Times-Bold').fontSize(10).text('SPECIAL RESERVATION', 70, y);
     y += 15;
     
     const tableTop = y;
@@ -121,12 +121,12 @@ const generateApplicationPDF = async (student, marks) => {
     doc.moveTo(70 + colWidth * 2, y).lineTo(70 + colWidth * 2, y + 40).stroke();
     doc.moveTo(70, y + 20).lineTo(70 + colWidth * 3, y + 20).stroke();
 
-    doc.font('Helvetica').fontSize(8);
+    doc.font('Times-Roman').fontSize(8);
     doc.text('Differently Abled', 75, y + 5);
     doc.text('Eminent Sports Person', 75 + colWidth, y + 5);
     doc.text('Ex-Servicemen', 75 + colWidth * 2, y + 5);
     
-    doc.font('Helvetica-Bold').fontSize(9);
+    doc.font('Times-Bold').fontSize(9);
     doc.text(String(student.differently_abled || 'NO').toUpperCase(), 75, y + 25);
     doc.text(String(student.eminent_sports || 'NO').toUpperCase(), 75 + colWidth, y + 25);
     doc.text(String(student.ex_servicemen || 'NO').toUpperCase(), 75 + colWidth * 2, y + 25);
@@ -137,7 +137,7 @@ const generateApplicationPDF = async (student, marks) => {
     y = checkPage(doc, y);
     doc.moveTo(50, y).lineTo(545, y).lineWidth(1).stroke();
     y += 15;
-    doc.font('Helvetica-Bold').fontSize(11).text('ACADEMIC DETAILS', 70, y);
+    doc.font('Times-Bold').fontSize(11).text('ACADEMIC DETAILS', 70, y);
     y += 20;
     
     y = drawRow(doc, 'LAST INSTITUTION NAME', student.last_institution_name, y);
@@ -148,18 +148,18 @@ const generateApplicationPDF = async (student, marks) => {
 
     // --- Marks Table ---
     y = checkPage(doc, y);
-    doc.font('Helvetica-Bold').fontSize(11).text('QUALIFYING MARKS', 70, y);
+    doc.font('Times-Bold').fontSize(11).text('QUALIFYING MARKS', 70, y);
     y += 20;
     
     if (marks) {
       const type = (marks.hsc === 'Yes' || marks.hsc === 'yes') ? 'HSC' : (marks.sslc === 'Yes' ? 'SSLC' : 'ITI');
-      doc.font('Helvetica-Bold').fontSize(10).text(`QUALIFYING EXAMINATION : ${type}`, 70, y);
+      doc.font('Times-Bold').fontSize(10).text(`QUALIFYING EXAMINATION : ${type}`, 70, y);
       y += 20;
       
       const prefix = type.toLowerCase();
       // Draw marks table header
       doc.rect(70, y, 475, 20).stroke();
-      doc.font('Helvetica-Bold').fontSize(9);
+      doc.font('Times-Bold').fontSize(9);
       doc.text('SUBJECT', 75, y + 5);
       doc.text('OBTAINED', 350, y + 5);
       doc.text('MAX', 450, y + 5);
@@ -172,8 +172,8 @@ const generateApplicationPDF = async (student, marks) => {
         if (sub) {
           y = checkPage(doc, y);
           doc.rect(70, y, 475, 20).stroke();
-          doc.font('Helvetica').fontSize(9).text(`${sub}`, 75, y + 5);
-          doc.font('Helvetica-Bold').text(`${mark}`, 350, y + 5);
+          doc.font('Times-Roman').fontSize(9).text(`${sub}`, 75, y + 5);
+          doc.font('Times-Bold').text(`${mark}`, 350, y + 5);
           doc.text(`${max}`, 450, y + 5);
           y += 20;
         }
@@ -188,17 +188,17 @@ const generateApplicationPDF = async (student, marks) => {
 
     // --- College Choices ---
     y = checkPage(doc, y);
-    doc.font('Helvetica-Bold').fontSize(11).text('COLLEGE CHOICES', 70, y);
+    doc.font('Times-Bold').fontSize(11).text('COLLEGE CHOICES', 70, y);
     y += 15;
     try {
       const choices = JSON.parse(student.college_choices || '[]');
       choices.filter(Boolean).forEach((choice, i) => {
         y = checkPage(doc, y);
-        doc.font('Helvetica').fontSize(10).text(`${i + 1}. COLLEGE CODE : ${choice}`, 70, y);
+        doc.font('Times-Roman').fontSize(10).text(`${i + 1}. COLLEGE CODE : ${choice}`, 70, y);
         y += 15;
       });
     } catch (e) {
-      doc.font('Helvetica').fontSize(10).text('NOT SELECTED', 70, y);
+      doc.font('Times-Roman').fontSize(10).text('NOT SELECTED', 70, y);
     }
 
     addFooter(doc);
