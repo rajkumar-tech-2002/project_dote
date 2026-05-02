@@ -24,15 +24,15 @@ const addFooter = (doc) => {
   for (let i = 0; i < pages.count; i++) {
     doc.switchToPage(i);
     doc.fontSize(8).font('Helvetica-Oblique')
-       .text('This is a computer generated document and does not require a signature.', 50, 780, { align: 'center' });
-    doc.text(`Page ${i + 1} of ${pages.count}`, 50, 790, { align: 'center' });
+       .text('GENERATED ON: ' + new Date().toLocaleString(), 70, 780);
+    doc.text(`PAGE ${i + 1} / ${pages.count}`, 480, 780);
   }
 };
 
 /**
  * Helper to check and add page if needed
  */
-const checkPage = (doc, currentY, threshold = 750) => {
+const checkPage = (doc, currentY, threshold = 720) => {
   if (currentY > threshold) {
     doc.addPage();
     return 50; // New Y
@@ -44,14 +44,14 @@ const checkPage = (doc, currentY, threshold = 750) => {
  * Helper to draw a key-value row
  */
 const drawRow = (doc, label, value, y) => {
-  doc.font('Helvetica').fontSize(10).text(label, 70, y);
-  doc.font('Helvetica').fontSize(10).text(':', 240, y);
+  doc.font('Helvetica').fontSize(9).text(label, 70, y);
+  doc.font('Helvetica').fontSize(9).text(':', 240, y);
   
   let displayValue = value;
   if (label === 'DATE OF BIRTH') displayValue = formatDate(value);
 
-  doc.font('Helvetica-Bold').fontSize(10).text(String(displayValue || '--').toUpperCase(), 260, y, { width: 280 });
-  return y + 18;
+  doc.font('Helvetica-Bold').fontSize(9).text(String(displayValue || '--').toUpperCase(), 260, y, { width: 280 });
+  return y + 16;
 };
 
 /**
@@ -77,7 +77,7 @@ const generateApplicationPDF = async (student, marks) => {
     doc.fontSize(14).font('Helvetica-Bold').text('POLYTECHNIC COLLEGE 2025', 140, 89, { align: 'center', width: 350 });
     
     doc.fontSize(10).font('Helvetica-Bold').text(`APPLICATION NO : ${student.application_no || '--'}`, 380, 130);
-    doc.moveTo(50, 150).lineTo(545, 150).lineWidth(1).stroke();
+    doc.moveTo(50, 150).lineTo(545, 150).lineWidth(1.5).stroke();
 
     // --- Details ---
     let y = 170;
@@ -90,33 +90,52 @@ const generateApplicationPDF = async (student, marks) => {
     y = drawRow(doc, 'DATE OF BIRTH', student.dob, y);
     y = drawRow(doc, 'AGE', student.age, y);
     y = drawRow(doc, 'GENDER', student.gender, y);
+    y = drawRow(doc, 'CITIZENSHIP', student.citizenship, y);
     y = drawRow(doc, 'NATIVITY', student.nativity, y);
+    y = drawRow(doc, 'CIVIC NATIVE', student.civic_native, y);
+    y = drawRow(doc, 'RELIGION', student.religion, y);
     y = drawRow(doc, 'COMMUNITY', student.community, y);
     y = drawRow(doc, 'CASTE', student.caste, y);
-    y = drawRow(doc, 'AADHAR NO', student.aadhar, y);
+    y = drawRow(doc, 'COMMUNICATION ADDRESS', student.communication_address, y);
+    y = drawRow(doc, 'PERMANENT ADDRESS', student.permanent_address, y);
     y = drawRow(doc, 'MOBILE NO', student.mobile, y);
+    y = drawRow(doc, 'ALTERNATIVE MOBILE NO', student.alt_mobile, y);
     y = drawRow(doc, 'EMAIL ID', student.email, y);
+    y = drawRow(doc, 'AADHAR NUMBER', student.aadhar, y);
+    y = drawRow(doc, 'ARE YOU GOVERNMENT SCHOOL STUDENT', student.school_type === 'govt' ? 'YES' : 'NO', y);
 
     // --- Photo Box ---
     doc.rect(420, 170, 90, 110).stroke();
     doc.fontSize(8).font('Helvetica').text('Photo', 450, 220);
 
-    y += 10;
-    y = checkPage(doc, y);
-    doc.font('Helvetica-Bold').fontSize(11).text('COMMUNICATION ADDRESS', 70, y);
+    // --- Special Reservation Table ---
     y += 15;
-    doc.font('Helvetica').fontSize(10).text(student.communication_address || '--', 70, y, { width: 450 });
-    y += 40;
+    y = checkPage(doc, y);
+    doc.font('Helvetica-Bold').fontSize(10).text('SPECIAL RESERVATION', 70, y);
+    y += 15;
     
-    y = checkPage(doc, y);
-    doc.font('Helvetica-Bold').fontSize(11).text('PERMANENT ADDRESS', 70, y);
-    y += 15;
-    doc.font('Helvetica').fontSize(10).text(student.permanent_address || '--', 70, y, { width: 450 });
-    y += 40;
+    const tableTop = y;
+    const colWidth = 160;
+    doc.rect(70, y, colWidth * 3, 40).stroke();
+    doc.moveTo(70 + colWidth, y).lineTo(70 + colWidth, y + 40).stroke();
+    doc.moveTo(70 + colWidth * 2, y).lineTo(70 + colWidth * 2, y + 40).stroke();
+    doc.moveTo(70, y + 20).lineTo(70 + colWidth * 3, y + 20).stroke();
+
+    doc.font('Helvetica').fontSize(8);
+    doc.text('Differently Abled', 75, y + 5);
+    doc.text('Eminent Sports Person', 75 + colWidth, y + 5);
+    doc.text('Ex-Servicemen', 75 + colWidth * 2, y + 5);
+    
+    doc.font('Helvetica-Bold').fontSize(9);
+    doc.text(String(student.differently_abled || 'NO').toUpperCase(), 75, y + 25);
+    doc.text(String(student.eminent_sports || 'NO').toUpperCase(), 75 + colWidth, y + 25);
+    doc.text(String(student.ex_servicemen || 'NO').toUpperCase(), 75 + colWidth * 2, y + 25);
+    
+    y += 55;
 
     // --- Academic Section ---
     y = checkPage(doc, y);
-    doc.moveTo(50, y).lineTo(545, y).stroke();
+    doc.moveTo(50, y).lineTo(545, y).lineWidth(1).stroke();
     y += 15;
     doc.font('Helvetica-Bold').fontSize(11).text('ACADEMIC DETAILS', 70, y);
     y += 20;
@@ -134,27 +153,37 @@ const generateApplicationPDF = async (student, marks) => {
     
     if (marks) {
       const type = (marks.hsc === 'Yes' || marks.hsc === 'yes') ? 'HSC' : (marks.sslc === 'Yes' ? 'SSLC' : 'ITI');
-      doc.font('Helvetica-Bold').fontSize(10).text(`Type: ${type}`, 70, y);
-      y += 15;
+      doc.font('Helvetica-Bold').fontSize(10).text(`QUALIFYING EXAMINATION : ${type}`, 70, y);
+      y += 20;
       
       const prefix = type.toLowerCase();
+      // Draw marks table header
+      doc.rect(70, y, 475, 20).stroke();
+      doc.font('Helvetica-Bold').fontSize(9);
+      doc.text('SUBJECT', 75, y + 5);
+      doc.text('OBTAINED', 350, y + 5);
+      doc.text('MAX', 450, y + 5);
+      y += 20;
+
       for(let i=1; i<=6; i++) {
         const sub = marks[`${prefix}_subject${i}`];
         const mark = marks[`${prefix}_subject${i}_obtained_mark`];
         const max = marks[`${prefix}_subject${i}_max_mark`] || '100';
         if (sub) {
           y = checkPage(doc, y);
-          doc.font('Helvetica').fontSize(10).text(`${sub}`, 70, y);
-          doc.font('Helvetica-Bold').text(`${mark} / ${max}`, 400, y);
-          y += 15;
+          doc.rect(70, y, 475, 20).stroke();
+          doc.font('Helvetica').fontSize(9).text(`${sub}`, 75, y + 5);
+          doc.font('Helvetica-Bold').text(`${mark}`, 350, y + 5);
+          doc.text(`${max}`, 450, y + 5);
+          y += 20;
         }
       }
       
       y += 10;
       y = checkPage(doc, y);
-      doc.font('Helvetica-Bold').fontSize(10).text(`Percentage: ${marks[`${prefix}_percentage`] || '--'}%`, 70, y);
-      doc.text(`Cutoff: ${marks[`${prefix}_cutoff`] || '--'}`, 400, y);
-      y += 20;
+      doc.font('Helvetica-Bold').fontSize(10).text(`OVERALL PERCENTAGE : ${marks[`${prefix}_percentage`] || '--'} %`, 70, y);
+      doc.text(`CUTOFF MARKS : ${marks[`${prefix}_cutoff`] || '--'}`, 350, y);
+      y += 30;
     }
 
     // --- College Choices ---
