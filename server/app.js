@@ -20,9 +20,9 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
-// --- Payment Callback (Bypass CORS) ---
-// This must be defined before CORS middleware and other strict security checks.
-// CCAvenue performs a direct POST redirect which is not a cross-origin AJAX request.
+// --- CCAvenue Callback (Bypass CORS) ---
+// Defining this route BEFORE any CORS or other global middleware ensures it bypasses those checks.
+// This is a direct POST redirect from the gateway, not a cross-origin AJAX request.
 app.post('/api/payment/ccav-callback', ccavCallback);
 
 // --- CORS Configuration ---

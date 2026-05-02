@@ -72,43 +72,86 @@ exports.initiatePayment = async (req, res) => {
 };
 
 exports.ccavCallback = async (req, res) => {
+    console.log("-----------------------------------------");
+    console.log("🚀 CCAvenue Callback Hit");
+    console.log("Headers:", JSON.stringify(req.headers, null, 2));
+    console.log("Body:", JSON.stringify(req.body, null, 2));
+    console.log("-----------------------------------------");
+
     try {
-        // CCAvenue sends encResp via POST
         const encResp = req.body.encResp;
         if (!encResp) {
+            console.error("❌ No encResp found in request body");
             return res.redirect(`${frontendUrl}/student/payment?error=No response from gateway`);
         }
 
         const decResp = decrypt(encResp, workingKey);
+        console.log("✅ Decrypted Response:", decResp);
         
-        // decResp is like: order_id=XYZ&tracking_id=123&bank_ref_no=456&order_status=Success&merchant_param1=studentId
         const data = qs.parse(decResp);
+        console.log("📦 Parsed Data:", data);
         
-        const orderStatus = data.order_status;
-        const trackingId = data.tracking_id;
-        const studentId = data.merchant_param1;
-        const orderId = data.order_id;
-        const amount = data.amount;
+        const { 
+            order_status: orderStatus, 
+            tracking_id: trackingId, 
+            merchant_param1: studentId, 
+            order_id: orderId, 
+            amount 
+        } = data;
+
+        // --- 1. Defensive Checks ---
+        if (!orderId || !orderStatus) {
+            console.error("❌ Missing critical fields in gateway response");
+            return res.redirect(`${frontendUrl}/student/payment?error=Invalid response format`);
+        }
 
         if (!studentId) {
-            console.error('Missing studentId in CCAvenue response (merchant_param1)');
+            console.error('❌ Missing studentId in CCAvenue response (merchant_param1)');
             return res.redirect(`${frontendUrl}/student/payment?error=Invalid session parameters`);
         }
 
-        if (orderStatus === 'Success') {
-            // Passing Tracking ID as the primary paymentId, and the others as metadata
+        // --- 2. Idempotency Check ---
+        // Prevent duplicate processing if CCAvenue hits the callback multiple times
+        const existingStudent = await Student.findByOrderId(orderId);
+        if (existingStudent && existingStudent.application_status === 'Submitted') {
+            console.log(`🔁 Duplicate Callback: Payment already processed for Order ID: ${orderId}`);
+            return res.redirect(`${frontendUrl}/student/payment-status?status=Success&appNo=${existingStudent.application_no}&trackingId=${existingStudent.payment_id}`);
+        }
+
+        // --- 3. Authenticity & Amount Verification ---
+        const student = await Student.findById(studentId);
+        if (!student) {
+            console.error("❌ Student not found for ID:", studentId);
+            return res.redirect(`${frontendUrl}/student/payment?error=Student record missing`);
+        }
+
+        // Recalculate expected amount based on community (SC/ST/SCA pay 0, others pay 1)
+        // Note: In production, this should ideally be queried from fees_master table
+        const expectedAmount = (['SC', 'ST', 'SCA'].includes(student.community)) ? 0.00 : 1.00;
+
+        if (parseFloat(amount) !== parseFloat(expectedAmount)) {
+            console.error(`❌ SECURITY ALERT: Amount Tampering Detected! Expected: ${expectedAmount}, Received: ${amount}`);
+            return res.redirect(`${frontendUrl}/student/payment-status?status=Failed&error=Amount mismatch detected`);
+        }
+
+        // --- 4. Process Success ---
+        if (orderStatus === 'Success' && trackingId) {
+            console.log(`💰 Payment Successful for Student ID: ${studentId}. Updating database...`);
             const appNo = await Student.submit(studentId, trackingId, { 
                 orderId, 
                 amount 
             });
+            console.log(`✅ Student Record Updated. Application No: ${appNo}`);
             
             return res.redirect(`${frontendUrl}/student/payment-status?status=Success&appNo=${appNo}&trackingId=${trackingId}`);
-        } else {
-            // Failure or Aborted logic
-            return res.redirect(`${frontendUrl}/student/payment-status?status=${orderStatus}&orderId=${orderId}`);
+        } 
+        // --- 5. Process Failure/Other ---
+        else {
+            console.warn(`⚠️ Payment Status: ${orderStatus} for Student ID: ${studentId}`);
+            return res.redirect(`${frontendUrl}/student/payment-status?status=${orderStatus || 'Failed'}&orderId=${orderId}`);
         }
     } catch (err) {
-        console.error('Payment Callback Error:', err);
+        console.error('❌ Payment Callback Critical Error:', err);
         res.redirect(`${frontendUrl}/student/payment?error=Callback processing failed`);
     }
 };

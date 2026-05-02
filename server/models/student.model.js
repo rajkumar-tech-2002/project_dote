@@ -18,6 +18,11 @@ const Student = {
     return rows[0];
   },
 
+  findByOrderId: async (orderId) => {
+    const [rows] = await db.query('SELECT * FROM student_master WHERE payment_order_id = ?', [orderId]);
+    return rows[0];
+  },
+
   updateStep1: async (id, d) => {
     await db.query(
       `UPDATE student_master SET 
@@ -118,35 +123,50 @@ const Student = {
   },
 
   submit: async (id, paymentId = null, paymentDetails = {}) => {
-    const appNo = `DOTE2026${Math.floor(1000 + Math.random() * 9000)}`;
-    const { orderId, amount } = paymentDetails;
+    try {
+      console.log(`📝 Student.submit called for ID: ${id}, Payment ID: ${paymentId}`);
+      const appNo = `DOTE2026${Math.floor(1000 + Math.random() * 9000)}`;
+      const { orderId, amount } = paymentDetails;
 
-    if (paymentId) {
-      try {
-        // Attempt to store all details including Order ID and Amount
-        await db.query(
-          'UPDATE student_master SET application_no=?, application_status=?, payment_id=?, payment_order_id=?, payment_amount=?, payment_date=NOW() WHERE id=?',
-          [appNo, 'Submitted', paymentId, orderId || null, amount || null, id]
-        );
-      } catch (e) {
-        // Fallback: If new columns don't exist yet, just store the basic payment_id
-        if (e.code === 'ER_BAD_FIELD_ERROR' || e.errno === 1054) {
-          await db.query(
-            'UPDATE student_master SET application_no=?, application_status=?, payment_id=? WHERE id=?',
-            [appNo, 'Submitted', paymentId, id]
+      if (paymentId) {
+        try {
+          console.log(`🔄 Attempting to update payment details for ID: ${id}...`);
+          const [result] = await db.query(
+            'UPDATE student_master SET application_no=?, application_status=?, payment_id=?, payment_order_id=?, payment_amount=?, payment_date=NOW() WHERE id=?',
+            [appNo, 'Submitted', paymentId, orderId || null, amount || null, id]
           );
-        } else {
-          throw e;
+          console.log(`✅ Update result: ${result.affectedRows} rows affected`);
+          
+          if (result.affectedRows === 0) {
+            console.warn(`⚠️ No record found for Student ID: ${id}. Update failed.`);
+          }
+        } catch (e) {
+          console.error(`❌ SQL Error during payment update: ${e.message}`);
+          // Fallback: If new columns don't exist yet, just store the basic payment_id
+          if (e.code === 'ER_BAD_FIELD_ERROR' || e.errno === 1054) {
+            console.log("🔄 Retrying with legacy columns...");
+            const [result] = await db.query(
+              'UPDATE student_master SET application_no=?, application_status=?, payment_id=? WHERE id=?',
+              [appNo, 'Submitted', paymentId, id]
+            );
+            console.log(`✅ Legacy update result: ${result.affectedRows} rows affected`);
+          } else {
+            throw e;
+          }
         }
+      } else {
+        console.log(`🔄 Updating record without payment for ID: ${id}...`);
+        await db.query('UPDATE student_master SET application_no=?, application_status=? WHERE id=?', [
+          appNo,
+          'Submitted',
+          id,
+        ]);
       }
-    } else {
-      await db.query('UPDATE student_master SET application_no=?, application_status=? WHERE id=?', [
-        appNo,
-        'Submitted',
-        id,
-      ]);
+      return appNo;
+    } catch (err) {
+      console.error('❌ Critical Error in Student.submit:', err);
+      throw err;
     }
-    return appNo;
   },
 
   getCount: async () => {
