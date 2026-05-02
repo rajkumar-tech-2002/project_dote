@@ -371,19 +371,21 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
                 </tr>
                 <tr>
                   <td className="border border-black p-3 uppercase font-normal text-slate-700">PAYMENT REQ.ID</td>
-                  <td className="border border-black p-3 uppercase font-bold">--</td>
+                  <td className="border border-black p-3 uppercase font-bold">{s.payment_order_id || '--'}</td>
                 </tr>
                 <tr>
                   <td className="border border-black p-3 uppercase font-normal text-slate-700">TRANSACTION ID</td>
-                  <td className="border border-black p-3 uppercase font-bold">--</td>
+                  <td className="border border-black p-3 uppercase font-bold">{s.payment_id || '--'}</td>
                 </tr>
                 <tr>
                   <td className="border border-black p-3 uppercase font-normal text-slate-700">TRANSACTION TIME</td>
-                  <td className="border border-black p-3 uppercase font-bold">--</td>
+                  <td className="border border-black p-3 uppercase font-bold">{formatDateTime(s.payment_date)}</td>
                 </tr>
                 <tr>
                   <td className="border border-black p-3 uppercase font-normal text-slate-700">TRANSACTION AMOUNT</td>
-                  <td className="border border-black p-3 uppercase font-bold text-lg">₹ 0.00</td>
+                  <td className="border border-black p-3 uppercase font-bold text-lg">
+                    {s.payment_amount ? `₹ ${parseFloat(s.payment_amount).toFixed(2)}` : '₹ 0.00'}
+                  </td>
                 </tr>
               </tbody>
             </table>
