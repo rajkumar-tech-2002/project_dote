@@ -3,6 +3,7 @@ const Application = require('../models/application.model');
 const db = require('../config/db.config');
 const { sendApplicationStatusSMS } = require('../services/sms.service');
 const { sendConfirmationEmail } = require('../services/notification.service');
+const { generateApplicationPDF } = require('../services/pdf.service');
 const path = require('path');
 const fs = require('fs');
 
@@ -255,4 +256,31 @@ const submitApplication = async (req, res) => {
   }
 };
 
-module.exports = { getMe, saveStep, uploadDocument, submitApplication };
+/**
+ * Download Professional Application PDF
+ */
+exports.downloadApplicationPDF = async (req, res) => {
+  try {
+    const id = req.user.id;
+    const student = await Student.findById(id);
+    if (!student || !student.application_no) {
+      return res.status(404).json({ message: 'Application not found or not submitted yet' });
+    }
+
+    const marks = await Application.findByStudentId(id);
+    const pdfBuffer = await generateApplicationPDF(student, marks);
+
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename=Application_${student.application_no}.pdf`,
+      'Content-Length': pdfBuffer.length,
+    });
+
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Error generating PDF' });
+  }
+};
+
+module.exports = { getMe, saveStep, uploadDocument, submitApplication, downloadApplicationPDF };

@@ -9,7 +9,7 @@ import {
 import { toast } from 'react-toastify';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { generateApplicationPDF } from '../../utils/ApplicationPDF';
+import { downloadOfficialPDF } from '../../utils/pdfDownload';
 
 const steps = [
   { id: 1, title: 'Personal Details', icon: <User size={18} /> },
@@ -1607,15 +1607,15 @@ const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory,
             <p className="text-4xl font-bold text-white tracking-widest">{applicationNo}</p>
           </div>
 
-          {/* <div className="flex justify-center">
+          <div className="flex justify-center">
             <button 
               type="button"
-              onClick={() => generateApplicationPDF(formData, applicationNo)}
+              onClick={() => downloadOfficialPDF(applicationNo)}
               className="flex items-center gap-3 bg-white text-emerald-700 px-8 py-3 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-emerald-50 transition-all shadow-xl"
             >
-              <FileCheck size={20} /> Download Application PDF
+              <FileCheck size={20} /> Download Official Application PDF
             </button>
-          </div> */}
+          </div>
         </div>
       )}
     </div>

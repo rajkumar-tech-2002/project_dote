@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const { protect, authorize } = require('../middleware/auth.middleware');
-const { getMe, saveStep, uploadDocument, submitApplication } = require('../controllers/student.controller');
+const { getMe, saveStep, uploadDocument, submitApplication, downloadApplicationPDF } = require('../controllers/student.controller');
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -53,5 +53,6 @@ router.get('/me', getMe);
 router.put('/step/:step', saveStep);
 router.post('/upload', upload.single('file'), uploadDocument);
 router.post('/submit', submitApplication);
+router.get('/download-pdf', downloadApplicationPDF);
 
 module.exports = router;

@@ -3,6 +3,7 @@ import MainLayout from '../../components/layout/MainLayout';
 import ApplicationReport from '../../components/ApplicationReport';
 import { FileText, CheckCircle, Download, Clock, MapPin, Phone, Mail, User } from 'lucide-react';
 import axios from 'axios';
+import { downloadOfficialPDF } from '../../utils/pdfDownload';
 
 const MyApp = () => {
   const [data, setData] = useState(null);
@@ -78,13 +79,10 @@ const MyApp = () => {
           </div>
           <div className="flex gap-3">
             <button onClick={() => setViewMode('report')} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-colors">
-              <FileText size={18} /> Official Report
+              <FileText size={18} /> View Official Format
             </button>
-            <button onClick={handleDownloadJSON} className="flex items-center gap-2 px-6 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold hover:bg-slate-50 transition-colors">
-              <Download size={18} /> Download JSON
-            </button>
-            <button onClick={() => window.print()} className="btn-primary flex items-center gap-2">
-              <Download size={18} /> Print PDF
+            <button onClick={() => downloadOfficialPDF(s?.application_no)} className="flex items-center gap-2 px-6 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold hover:bg-slate-50 transition-colors shadow-sm">
+              <Download size={18} /> Download Official PDF
             </button>
           </div>
         </div>
