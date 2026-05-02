@@ -1,4 +1,4 @@
-# Application Status SMS Guide
+# Application Status SMS Guides
 
 This document explains the automated SMS notification system for tracking student application progress in the DOTE Admission Portal.
 
