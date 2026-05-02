@@ -22,7 +22,9 @@ uploadDirs.forEach(dir => {
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
-  
+  console.log(`🌐 BACKEND_URL  : ${process.env.BACKEND_URL  || '(not set — using default)'}`);
+  console.log(`🖥️  FRONTEND_URL : ${process.env.FRONTEND_URL || '(not set — using default)'}`);
+
   // Background Security Task: Cleanup expired OTPs every 1 hour
   const db = require('./config/db.config');
   setInterval(async () => {
