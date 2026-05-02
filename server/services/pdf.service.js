@@ -3,12 +3,32 @@ const path = require('path');
 const fs = require('fs');
 
 /**
+ * Helper to format date strings
+ */
+const formatDate = (dateStr) => {
+  if (!dateStr) return '--';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('en-GB').replace(/\//g, '-'); // DD-MM-YYYY
+  } catch (e) {
+    return dateStr;
+  }
+};
+
+/**
  * Helper to draw a key-value row in the PDF
  */
 const drawRow = (doc, label, value, y) => {
   doc.font('Helvetica').fontSize(10).text(label, 70, y);
   doc.font('Helvetica').fontSize(10).text(':', 240, y);
-  doc.font('Helvetica-Bold').fontSize(10).text(String(value || '--').toUpperCase(), 260, y);
+  
+  let displayValue = value;
+  if (label === 'DATE OF BIRTH') {
+    displayValue = formatDate(value);
+  }
+
+  doc.font('Helvetica-Bold').fontSize(10).text(String(displayValue || '--').toUpperCase(), 260, y, { width: 150 });
   return y + 18;
 };
 
@@ -93,12 +113,12 @@ const generateApplicationPDF = async (student, marks) => {
     currentY += 15;
     try {
       const choices = JSON.parse(student.college_choices || '[]');
-      choices.forEach((choice, i) => {
-        doc.font('Helvetica').fontSize(10).text(`${i+1}. ${choice}`, 70, currentY);
+      choices.filter(Boolean).forEach((choice, i) => {
+        doc.font('Helvetica').fontSize(10).text(`${i + 1}. COLLEGE CODE : ${choice}`, 70, currentY);
         currentY += 15;
       });
     } catch (e) {
-      doc.font('Helvetica').fontSize(10).text('No choices found', 70, currentY);
+      doc.font('Helvetica').fontSize(10).text('NOT SELECTED', 70, currentY);
     }
 
     // --- Footer ---

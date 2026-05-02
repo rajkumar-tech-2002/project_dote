@@ -8,7 +8,6 @@ import { downloadOfficialPDF } from '../../utils/pdfDownload';
 const MyApp = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState('report'); // 'overview' or 'report'
   const [colleges, setColleges] = useState([]);
 
   useEffect(() => {
@@ -32,30 +31,9 @@ const MyApp = () => {
   const s = data?.student;
   const m = data?.marks;
 
-  const handleDownloadJSON = () => {
-    const blob = new Blob([JSON.stringify({ student: s, marks: m }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `application_${s?.application_no || 'draft'}.json`; a.click();
-    URL.revokeObjectURL(url);
-  };
-
   if (loading) return <MainLayout role="student"><div className="flex items-center justify-center h-64 text-slate-400">Loading application...</div></MainLayout>;
 
   if (!s) return <MainLayout role="student"><div className="flex items-center justify-center h-64 text-slate-500">No application data found.</div></MainLayout>;
-
-
-  // Show professional report if in report mode
-  if (viewMode === 'report') {
-    return (
-      <MainLayout role="student">
-        <div className="space-y-6">
-          <div id="report-container">
-            <ApplicationReport data={data} colleges={colleges} />
-          </div>
-        </div>
-      </MainLayout>
-    );
-  }
 
   // Original overview mode
   const subjects = m ? [
@@ -78,11 +56,8 @@ const MyApp = () => {
             <p className="text-slate-500">View your submitted details and current status</p>
           </div>
           <div className="flex gap-3">
-            <button onClick={() => setViewMode('report')} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-colors">
-              <FileText size={18} /> View Official Format
-            </button>
-            <button onClick={() => downloadOfficialPDF(s?.application_no)} className="flex items-center gap-2 px-6 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl font-bold hover:bg-slate-50 transition-colors shadow-sm">
-              <Download size={18} /> Download Official PDF
+            <button onClick={() => downloadOfficialPDF(s?.application_no)} className="flex items-center gap-2 px-8 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200">
+              <Download size={18} /> Download Official Application PDF
             </button>
           </div>
         </div>
