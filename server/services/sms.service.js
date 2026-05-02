@@ -24,10 +24,25 @@ const sendOTPviaSMS = async (mobile, otp) => {
 
     const response = await axios.get('http://panel.smsmessenger.in/api/mt/SendSMS', { params });
     
-    console.log(`[SMS Service] SMS sent to ${mobile}. Response:`, response.data);
+    // Log to DB
+    await db.query(
+      'INSERT INTO sms_logs (mobile, message, status, response) VALUES (?, ?, ?, ?)',
+      [mobile, params.text, 'OTP', JSON.stringify(response.data)]
+    );
+
+    console.log(`[SMS Service] OTP sent to ${mobile}. Response:`, response.data);
     return response.data;
   } catch (error) {
-    console.error(`[SMS Service] Error sending SMS to ${mobile}:`, error.message);
+    console.error(`[SMS Service] Error sending OTP to ${mobile}:`, error.message);
+    // Log failure to DB
+    try {
+      await db.query(
+        'INSERT INTO sms_logs (mobile, message, status, response) VALUES (?, ?, ?, ?)',
+        [mobile, 'OTP', 'ERROR', `ERROR: ${error.message}`]
+      );
+    } catch (logErr) {
+      console.error('[SMS Service] Could not log OTP failure:', logErr.message);
+    }
     throw error;
   }
 };

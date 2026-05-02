@@ -3,6 +3,7 @@ const Student = require('../models/student.model');
 const Master = require('../models/master.model');
 const db = require('../config/db.config');
 const qs = require('querystring');
+const { sendApplicationStatusSMS } = require('../services/sms.service');
 
 const workingKey = process.env.CCAVENUE_WORKING_KEY;
 const accessCode = process.env.CCAVENUE_ACCESS_CODE;
@@ -175,6 +176,12 @@ exports.ccavCallback = async (req, res) => {
 
       const appNo = await Student.submit(studentId, trackingId, { orderId, amount });
       console.log('Application number assigned:', appNo);
+
+      // Trigger SUCCESS SMS (Non-blocking)
+      if (student.mobile) {
+        sendApplicationStatusSMS(student.mobile, student.student_name, 'SUCCESS')
+          .catch(err => console.error('[SMS Callback Error]', err));
+      }
 
       return res.redirect(
         `${frontendUrl}/student/payment-status?status=Success&appNo=${appNo}&trackingId=${trackingId}`

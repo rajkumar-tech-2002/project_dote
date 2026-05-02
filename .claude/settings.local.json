@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "Bash(ssh -o StrictHostKeyChecking=no dote@100.110.59.91 \"cd /vol2/dote && git pull origin main && echo '=== PULL DONE ===' && docker-compose down && echo '=== CONTAINERS DOWN ===' && docker-compose up -d --build && echo '=== DEPLOY DONE ==='\")"
+    ]
+  }
+}
