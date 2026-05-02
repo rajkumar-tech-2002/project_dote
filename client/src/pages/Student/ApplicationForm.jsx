@@ -1007,10 +1007,9 @@ const ApplicationForm = () => {
 
         // Auto-download PDF
         try {
-          generateApplicationPDF(formData, res.data.applicationNo);
+          downloadOfficialPDF(res.data.applicationNo);
         } catch (pdfErr) {
-          console.error('PDF Gen failed:', pdfErr);
-          toast.info('Application submitted! (Note: PDF generation requires jspdf library)');
+          console.error('Auto-download failed:', pdfErr);
         }
       } else {
         toast.error(res.data.message || 'Submission failed. Please try again.');
