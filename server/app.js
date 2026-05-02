@@ -15,20 +15,11 @@ const { ccavCallback } = require('./controllers/payment.controller');
 
 const app = express();
 
-// --- Security & Parsing ---
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-app.use(cookieParser());
+// ============================================================
+// 1. CORS CONFIGURATION (defined first, used by routes below)
+// ============================================================
 
-// --- CCAvenue Callback (Bypass CORS) ---
-// Defining this route BEFORE any CORS or other global middleware ensures it bypasses those checks.
-// This is a direct POST redirect from the gateway, not a cross-origin AJAX request.
-app.post('/api/payment/ccav-callback', ccavCallback);
-
-// --- CORS Configuration ---
-// In production, Nginx proxies /api to the backend on the same origin,
-// so most requests will have no `origin` header (same-origin).
-// We whitelist known origins for any direct/cross-origin access.
+// Origins allowed to make cross-origin requests to this API
 const ALLOWED_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:5174',
@@ -40,37 +31,54 @@ const ALLOWED_ORIGINS = [
   'https://tnpoly.in',
   'http://www.tnpoly.in',
   'https://www.tnpoly.in',
-  'https://secure.ccavenue.com',
-  'https://test.ccavenue.com',
 ];
 
-app.use(cors({
+// Used globally: only allow whitelisted origins
+const corsWhitelist = cors({
   origin: function (origin, callback) {
-    // Allow same-origin/server-to-server (no origin)
+    // Allow same-origin / server-to-server calls (no Origin header)
     if (!origin) return callback(null, true);
-    // Allow localhost (dev)
+    // Allow any localhost port in development
     if (/^http:\/\/localhost:\d+$/.test(origin)) return callback(null, true);
-    // Allow whitelist
+    // Allow whitelisted production origins
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-    // Otherwise, disable CORS (don't throw error)
-    callback(null, false);
+    // Block everything else (no CORS headers added, request still processed)
+    return callback(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-}));
+});
 
-// --- Security Headers ---
+// Used only on the CCAvenue callback: allow any origin.
+// CCAvenue POSTs back from their own domain (e.g. secure.ccavenue.com) after payment.
+// This is a browser-initiated form POST (not an AJAX request), so allowing all origins
+// is safe here — the payload is cryptographically validated via the working key.
+const corsAllowAll = cors({ origin: true, credentials: true });
+
+// ============================================================
+// 2. GLOBAL MIDDLEWARE (body parsing, cookies, CORS, headers)
+// ============================================================
+
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(cookieParser());
+app.use(corsWhitelist);
+
+// Security headers
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  // Allow framing for the quick links portal (local dev and production)
   res.setHeader('Content-Security-Policy', "frame-ancestors 'self' http://localhost:5173 http://localhost:5174 http://tnpoly.in https://tnpoly.in");
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 });
 
-// --- Health Check (for Docker healthcheck) ---
+// ============================================================
+// 3. ROUTES
+// ============================================================
+
+// Health check (Docker)
 app.get('/health', async (_req, res) => {
   try {
     const conn = await db.getConnection();
@@ -81,10 +89,13 @@ app.get('/health', async (_req, res) => {
   }
 });
 
-// Static file serving for student uploads
+// Static uploads
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// API Routes
+// CCAvenue payment callback — overrides global CORS with corsAllowAll for this route only
+app.post('/api/payment/ccav-callback', corsAllowAll, ccavCallback);
+
+// All other API routes (use global corsWhitelist applied above)
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/college', collegeRoutes);
@@ -94,7 +105,9 @@ app.use('/api/payment', paymentRoutes);
 
 app.get('/', (_req, res) => res.send('DOTE Admission Portal API is running...'));
 
-// Global error handler
+// ============================================================
+// 4. GLOBAL ERROR HANDLER
+// ============================================================
 app.use((err, _req, res, _next) => {
   console.error(err.stack);
   res.status(500).json({ message: err.message || 'Something went wrong' });
