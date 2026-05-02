@@ -25,6 +25,7 @@ services:
     build: ./server
     container_name: dote_server
     restart: always
+    env_file: .env
     environment:
       - NODE_ENV=production
       - PORT=5000
@@ -38,10 +39,6 @@ services:
       - COOKIE_EXPIRE=1
       - FRONTEND_URL=https://tnpoly.in
       - BACKEND_URL=https://tnpoly.in
-      - CCAVENUE_WORKING_KEY=${CCAVENUE_WORKING_KEY}
-      - CCAVENUE_ACCESS_CODE=${CCAVENUE_ACCESS_CODE}
-      - CCAVENUE_MERCHANT_ID=${CCAVENUE_MERCHANT_ID}
-      - CCAVENUE_URL=${CCAVENUE_URL}
     depends_on:
       db:
         condition: service_healthy
