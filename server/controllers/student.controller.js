@@ -229,24 +229,25 @@ const submitApplication = async (req, res) => {
     const paymentId = req.body && req.body.paymentId != null ? String(req.body.paymentId).trim() : null;
     const appNo = await Student.submit(id, paymentId || null);
 
-    // Trigger Notifications (Non-blocking)
-    const updatedStudent = await Student.findById(id);
-    if (updatedStudent && updatedStudent.mobile) {
-      sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
-        .catch(err => console.error('[SMS Trigger Error]', err));
-    }
-    if (updatedStudent && updatedStudent.email) {
-      // If paymentId exists in request or in student record, treat as paid
-      const isPaid = !!(paymentId || updatedStudent.payment_id);
-      sendConfirmationEmail(updatedStudent, isPaid)
-        .catch(err => console.error('[Mail Trigger Error]', err));
-    }
-
     const draftDir = path.join(__dirname, '..', 'uploads', `student-${id}`);
     const finalDir = path.join(__dirname, '..', 'uploads', appNo);
     if (fs.existsSync(draftDir) && !fs.existsSync(finalDir)) {
       await fs.promises.rename(draftDir, finalDir).catch(() => {});
       await remapDocumentPathsToApplicationNo(id, `student-${id}`, appNo).catch(() => {});
+    }
+
+    // Trigger Notifications (Non-blocking but stable paths)
+    const finalizedStudent = await Student.findById(id);
+    if (finalizedStudent) {
+      if (finalizedStudent.mobile) {
+        sendApplicationStatusSMS(finalizedStudent.mobile, finalizedStudent.student_name, 'SUCCESS')
+          .catch(err => console.error('[SMS Trigger Error]', err));
+      }
+      if (finalizedStudent.email) {
+        const isPaid = !!(paymentId || finalizedStudent.payment_id);
+        sendConfirmationEmail(finalizedStudent, isPaid)
+          .catch(err => console.error('[Mail Trigger Error]', err));
+      }
     }
 
     res.json({ success: true, applicationNo: appNo, message: 'Application submitted successfully' });
