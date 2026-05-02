@@ -8,7 +8,5 @@ const router = express.Router();
 router.get('/initiate', protect, initiatePayment);
 router.post('/initiate', protect, initiatePayment); // Keep both for fallback
 
-// The callback must NOT be protected (no cookie from CCAvenue)
-router.post('/ccav-callback', ccavCallback);
-
+// Note: /ccav-callback is defined in app.js to bypass CORS
 module.exports = router;

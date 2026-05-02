@@ -11,6 +11,7 @@ const collegeRoutes = require('./routes/college.routes');
 const studentRoutes = require('./routes/student.routes');
 const masterRoutes = require('./routes/master.routes');
 const paymentRoutes = require('./routes/payment.routes');
+const { ccavCallback } = require('./controllers/payment.controller');
 
 const app = express();
 
@@ -18,6 +19,11 @@ const app = express();
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
+
+// --- Payment Callback (Bypass CORS) ---
+// This must be defined before CORS middleware and other strict security checks.
+// CCAvenue performs a direct POST redirect which is not a cross-origin AJAX request.
+app.post('/api/payment/ccav-callback', ccavCallback);
 
 // --- CORS Configuration ---
 // In production, Nginx proxies /api to the backend on the same origin,
@@ -40,16 +46,14 @@ const ALLOWED_ORIGINS = [
 
 app.use(cors({
   origin: function (origin, callback) {
-    // Allow server-to-server / same-origin requests (no origin header)
+    // Allow same-origin/server-to-server (no origin)
     if (!origin) return callback(null, true);
-    // Allow any localhost port (dev)
+    // Allow localhost (dev)
     if (/^http:\/\/localhost:\d+$/.test(origin)) return callback(null, true);
-    // Allow whitelisted production origins
+    // Allow whitelist
     if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
-    // Allow CCAvenue subdomains for payment callbacks
-    if (origin.endsWith('.ccavenue.com')) return callback(null, true);
-    // Reject unknown origins
-    callback(new Error('Not allowed by CORS'));
+    // Otherwise, disable CORS (don't throw error)
+    callback(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],

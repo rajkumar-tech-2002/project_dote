@@ -2,13 +2,14 @@ const { encrypt, decrypt } = require('../utils/ccavutil');
 const Student = require('../models/student.model');
 const crypto = require('crypto');
 const db = require('../config/db.config');
+const qs = require('querystring');
 
 // Load from environment (Must be properly set in production .env)
 const workingKey = process.env.CCAVENUE_WORKING_KEY;
 const accessCode = process.env.CCAVENUE_ACCESS_CODE;
 const merchantId = process.env.CCAVENUE_MERCHANT_ID;
-const backendUrl = process.env.BACKEND_URL;
-const frontendUrl = process.env.FRONTEND_URL;
+const backendUrl = process.env.BACKEND_URL || 'https://tnpoly.in';
+const frontendUrl = process.env.FRONTEND_URL || 'https://tnpoly.in';
 const ccavUrl = process.env.CCAVENUE_URL || 'https://secure.ccavenue.com/transaction/transaction.do?command=initiateTransaction';
 
 exports.initiatePayment = async (req, res) => {
@@ -81,12 +82,13 @@ exports.ccavCallback = async (req, res) => {
         const decResp = decrypt(encResp, workingKey);
         
         // decResp is like: order_id=XYZ&tracking_id=123&bank_ref_no=456&order_status=Success&merchant_param1=studentId
-        const params = new URLSearchParams(decResp);
-        const orderStatus = params.get('order_status');
-        const trackingId = params.get('tracking_id');
-        const studentId = params.get('merchant_param1');
-        const orderId = params.get('order_id');
-        const amount = params.get('amount');
+        const data = qs.parse(decResp);
+        
+        const orderStatus = data.order_status;
+        const trackingId = data.tracking_id;
+        const studentId = data.merchant_param1;
+        const orderId = data.order_id;
+        const amount = data.amount;
 
         if (!studentId) {
             console.error('Missing studentId in CCAvenue response (merchant_param1)');
