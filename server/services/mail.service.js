@@ -16,7 +16,7 @@ const nodemailer = require('nodemailer');
  * Gmail: use an App Password (Google Account → Security → 2-Step → App passwords), not your normal password.
  * Self-hosted/VPS mail: often port 587, SMTP_SECURE=false, optional SMTP_TLS_REJECT_UNAUTHORIZED=false.
  */
-async function sendMail({ to, subject, text, html }) {
+async function sendMail({ to, subject, text, html, attachments = [] }) {
   const host = process.env.SMTP_HOST;
   if (!host) {
     const preview = (text || html || '').slice(0, 200);
@@ -47,6 +47,7 @@ async function sendMail({ to, subject, text, html }) {
       subject,
       text,
       html,
+      attachments,
     });
     console.log(`[mail] sent to ${to} messageId=${info.messageId}`);
     return { ok: true };
