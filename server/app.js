@@ -58,7 +58,10 @@ const corsWhitelist = cors({
 // CCAvenue POSTs back from their own domain (e.g. secure.ccavenue.com) after payment.
 // This is a browser-initiated form POST (not an AJAX request), so allowing all origins
 // is safe here — the payload is cryptographically validated via the working key.
-const corsAllowAll = cors({ origin: true, credentials: true });
+const corsAllowAll = cors({
+  origin: (origin, cb) => cb(null, true),
+  credentials: true,
+});
 
 // ============================================================
 // 2. GLOBAL MIDDLEWARE (body parsing, cookies, CORS, headers)
@@ -70,7 +73,7 @@ app.use(cookieParser());
 // Apply corsWhitelist globally, but SKIP it for the CCAvenue callback.
 // The callback route uses corsAllowAll (applied directly on the route below).
 app.use((req, res, next) => {
-  if (req.path === '/api/payment/ccav-callback') return next(); // skip whitelist for CCAvenue
+  if (req.path === '/api/payment/ccav-callback' || req.path === '/api/payment/ccav-callback/') return next();
   corsWhitelist(req, res, next);
 });
 
