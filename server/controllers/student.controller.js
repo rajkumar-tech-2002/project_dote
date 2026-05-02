@@ -259,7 +259,7 @@ const submitApplication = async (req, res) => {
 /**
  * Download Professional Application PDF
  */
-exports.downloadApplicationPDF = async (req, res) => {
+const downloadApplicationPDF = async (req, res) => {
   try {
     const id = req.user.id;
     const student = await Student.findById(id);
