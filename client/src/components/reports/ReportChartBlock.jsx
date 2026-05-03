@@ -51,8 +51,18 @@ const tooltipStyle = {
 
 /**
  * @param {'admin'|'college'} variant — college omits college-wise chart
+ * @param {string} type — explicitly set chart type: 'pie' | 'line' | 'bar' | 'area'
  */
-export default function ReportChartBlock({ reportType, rows, loading, payloadTitle, variant = 'admin', summaryOnly = false }) {
+export default function ReportChartBlock({ 
+  reportType, 
+  rows, 
+  loading, 
+  payloadTitle, 
+  variant = 'admin', 
+  summaryOnly = false,
+  type = null, // new: explicit type override
+  hideCard = false // new: option to remove outer card styling
+}) {
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-IN', {
       style: 'currency',
@@ -129,8 +139,10 @@ export default function ReportChartBlock({ reportType, rows, loading, payloadTit
   const renderChart = () => {
     if (!chartData || chartData.length === 0) return null;
 
-    // In summary mode, we prefer a Pie chart for distributions
-    if (summaryOnly) {
+    // Use explicit type if provided
+    const effectiveType = type || (summaryOnly ? 'pie' : null);
+
+    if (effectiveType === 'pie') {
       return (
         <PieChart>
           <Pie
@@ -139,9 +151,9 @@ export default function ReportChartBlock({ reportType, rows, loading, payloadTit
             nameKey="name"
             cx="50%"
             cy="50%"
-            innerRadius={45}
-            outerRadius={70}
-            paddingAngle={5}
+            innerRadius={summaryOnly ? 45 : 80}
+            outerRadius={summaryOnly ? 70 : 120}
+            paddingAngle={summaryOnly ? 5 : 8}
             animationDuration={1000}
           >
             {pieData.map((_, i) => (
@@ -150,9 +162,39 @@ export default function ReportChartBlock({ reportType, rows, loading, payloadTit
           </Pie>
           <Tooltip 
             contentStyle={{ ...tooltipStyle, padding: '8px', fontSize: '10px' }} 
-            formatter={(v) => [reportType.includes('collection') ? formatCurrency(v) : v, 'Total']}
+            formatter={(v) => [reportType?.includes('collection') ? formatCurrency(v) : v, 'Total']}
           />
+          {!summaryOnly && <Legend verticalAlign="bottom" height={36} iconType="circle" />}
         </PieChart>
+      );
+    }
+
+    if (effectiveType === 'line') {
+      return (
+        <LineChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+          {!summaryOnly && (
+            <>
+              <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 600 }} axisLine={false} tickLine={false} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#94a3b8', fontWeight: 600 }} axisLine={false} tickLine={false} />
+            </>
+          )}
+          <Tooltip
+            contentStyle={tooltipStyle}
+            cursor={{ stroke: '#cbd5e1', strokeWidth: 1 }}
+            formatter={(v) => [v, 'Total']}
+            labelFormatter={(_, items) => items?.[0]?.payload?.fullLabel || ''}
+          />
+          <Line
+            type="monotone"
+            dataKey="count"
+            stroke="#3b82f6"
+            strokeWidth={summaryOnly ? 2 : 4}
+            dot={summaryOnly ? false : { r: 5, fill: '#3b82f6', strokeWidth: 2, stroke: '#fff' }}
+            activeDot={{ r: 8, strokeWidth: 0 }}
+            animationDuration={1500}
+          />
+        </LineChart>
       );
     }
 
@@ -359,11 +401,13 @@ export default function ReportChartBlock({ reportType, rows, loading, payloadTit
   };
 
   return (
-    <div className={`bg-white ${summaryOnly ? 'rounded-3xl p-6 border border-slate-100 shadow-sm' : 'rounded-[2.5rem] border border-slate-100 shadow-sm p-8 h-full'} flex flex-col ${summaryOnly ? 'min-h-[300px]' : 'min-h-[500px]'}`}>
-      <div className={summaryOnly ? 'mb-4' : 'mb-8'}>
-        <h2 className={`${summaryOnly ? 'text-sm' : 'text-xl'} font-black text-slate-900 tracking-tight`}>{chartTitle}</h2>
-        <p className={`${summaryOnly ? 'text-[8px]' : 'text-xs'} font-bold text-slate-400 uppercase tracking-[0.2em] mt-1`}>{payloadTitle || 'Visualization'}</p>
-      </div>
+    <div className={hideCard ? 'w-full h-full' : `bg-white ${summaryOnly ? 'rounded-3xl p-6 border border-slate-100 shadow-sm' : 'rounded-[2.5rem] border border-slate-100 shadow-sm p-8 h-full'} flex flex-col ${summaryOnly ? 'min-h-[300px]' : 'min-h-[500px]'}`}>
+      {!hideCard && (
+        <div className={summaryOnly ? 'mb-4' : 'mb-8'}>
+          <h2 className={`${summaryOnly ? 'text-sm' : 'text-xl'} font-black text-slate-900 tracking-tight`}>{chartTitle}</h2>
+          <p className={`${summaryOnly ? 'text-[8px]' : 'text-xs'} font-bold text-slate-400 uppercase tracking-[0.2em] mt-1`}>{payloadTitle || 'Visualization'}</p>
+        </div>
+      )}
 
       <div className="flex-1 w-full relative">
         {!loading && chartData.length > 0 ? (

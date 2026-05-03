@@ -37,26 +37,42 @@ const DataTable = ({
   onSelectionChange,
   bulkActions,
   stickyColumnCount = 0,
-  pageSizeOptions = [10, 25, 50, 100],
+  pageSizeOptions = [5, 10, 25, 50, 100],
   emptyMessage = "No results found",
   showToolbar = true,
   showPagination = true,
   showSelection = true,
-  className = ""
+  className = "",
+  // Server-side props
+  serverSide = false,
+  totalCount = 0,
+  currentPage: externalPage,
+  pageSize: externalPageSize,
+  onPageChange,
+  onPageSizeChange,
+  onSortChange,
+  onSearchChange,
 }) => {
   // --- State ---
-  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
+  const [internalSortConfig, setInternalSortConfig] = useState({ key: null, direction: 'asc' });
   const [filters, setFilters] = useState({});
-  const [globalFilter, setGlobalFilter] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(pageSizeOptions[0]);
+  const [internalGlobalFilter, setInternalGlobalFilter] = useState('');
+  const [internalCurrentPage, setInternalCurrentPage] = useState(1);
+  const [internalPageSize, setInternalPageSize] = useState(pageSizeOptions[1] || 10);
   const [selectedRows, setSelectedRows] = useState(new Set());
   const [showColumnFilters, setShowColumnFilters] = useState(false);
 
+  // Sync internal state with external props if provided
+  const currentPage = serverSide ? externalPage : internalCurrentPage;
+  const pageSize = serverSide ? externalPageSize : internalPageSize;
+  const sortConfig = internalSortConfig; // Sorting still uses internal config but notifies parent if serverSide
+  const globalFilter = internalGlobalFilter;
+
   // --- Calculations ---
   
-  // 1. Filtering Logic
+  // 1. Filtering Logic (only if NOT serverSide)
   const filteredData = useMemo(() => {
+    if (serverSide) return data;
     return data.filter(row => {
       // Global Filter
       if (globalFilter) {
@@ -78,11 +94,11 @@ const DataTable = ({
 
       return true;
     });
-  }, [data, globalFilter, filters]);
+  }, [data, globalFilter, filters, serverSide]);
 
-  // 2. Sorting Logic
+  // 2. Sorting Logic (only if NOT serverSide)
   const sortedData = useMemo(() => {
-    if (!sortConfig.key) return filteredData;
+    if (serverSide || !sortConfig.key) return filteredData;
 
     const sorted = [...filteredData].sort((a, b) => {
       const aVal = a[sortConfig.key];
@@ -97,26 +113,58 @@ const DataTable = ({
     });
 
     return sorted;
-  }, [filteredData, sortConfig]);
+  }, [filteredData, sortConfig, serverSide]);
 
   // 3. Pagination Logic
-  const totalPages = Math.ceil(sortedData.length / pageSize);
+  const totalRecords = serverSide ? totalCount : sortedData.length;
+  const totalPages = Math.ceil(totalRecords / pageSize);
+
   const paginatedData = useMemo(() => {
-    if (!showPagination) return sortedData;
+    if (serverSide || !showPagination) return sortedData;
     const start = (currentPage - 1) * pageSize;
     return sortedData.slice(start, start + pageSize);
-  }, [sortedData, currentPage, pageSize, showPagination]);
+  }, [sortedData, currentPage, pageSize, showPagination, serverSide]);
 
   // --- Handlers ---
   const handleSort = useCallback((key) => {
-    setSortConfig(prev => {
+    setInternalSortConfig(prev => {
       let direction = 'asc';
       if (prev.key === key && prev.direction === 'asc') {
         direction = 'desc';
       }
-      return { key, direction };
+      const newConfig = { key, direction };
+      if (serverSide && onSortChange) {
+        onSortChange(newConfig);
+      }
+      return newConfig;
     });
-  }, []);
+  }, [serverSide, onSortChange]);
+
+  const handlePageChange = (newPage) => {
+    if (serverSide && onPageChange) {
+      onPageChange(newPage);
+    } else {
+      setInternalCurrentPage(newPage);
+    }
+  };
+
+  const handlePageSizeChange = (newSize) => {
+    if (serverSide && onPageSizeChange) {
+      onPageSizeChange(newSize);
+    } else {
+      setInternalPageSize(newSize);
+      setInternalCurrentPage(1);
+    }
+  };
+
+  const handleSearchChange = (val) => {
+    setInternalGlobalFilter(val);
+    if (serverSide && onSearchChange) {
+      onSearchChange(val);
+    } else {
+      setInternalCurrentPage(1);
+    }
+  };
 
   const handleSelectAll = useCallback((e) => {
     if (e.target.checked) {
@@ -147,10 +195,12 @@ const DataTable = ({
     }
   }, [selectedRows, data, onSelectionChange, rowKey]);
 
-  // Reset page when filtering
+  // Reset page when filtering (client-side only)
   useEffect(() => {
-    setCurrentPage(1);
-  }, [globalFilter, filters, pageSize]);
+    if (!serverSide) {
+      setInternalCurrentPage(1);
+    }
+  }, [globalFilter, filters, pageSize, serverSide]);
 
   // --- Components ---
   
@@ -181,16 +231,18 @@ const DataTable = ({
                 placeholder="Global search..."
                 className="input-field pl-10 text-sm py-2"
                 value={globalFilter}
-                onChange={e => setGlobalFilter(e.target.value)}
+                onChange={e => handleSearchChange(e.target.value)}
               />
             </div>
-            <button
-              onClick={() => setShowColumnFilters(!showColumnFilters)}
-              className={`p-2 rounded-xl border transition-all ${showColumnFilters ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-slate-50 border-slate-100 text-slate-500'}`}
-              title="Column Filters"
-            >
-              <Filter size={18} />
-            </button>
+            {!serverSide && (
+              <button
+                onClick={() => setShowColumnFilters(!showColumnFilters)}
+                className={`p-2 rounded-xl border transition-all ${showColumnFilters ? 'bg-blue-50 border-blue-200 text-blue-600' : 'bg-slate-50 border-slate-100 text-slate-500'}`}
+                title="Column Filters"
+              >
+                <Filter size={18} />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-4 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
@@ -216,7 +268,7 @@ const DataTable = ({
                 <select
                   className="bg-slate-100 border-none text-xs font-bold py-1.5 px-2 rounded-lg text-slate-600 focus:ring-2 focus:ring-blue-500/20 outline-none cursor-pointer"
                   value={pageSize}
-                  onChange={e => setPageSize(Number(e.target.value))}
+                  onChange={e => handlePageSizeChange(Number(e.target.value))}
                 >
                   {pageSizeOptions.map(size => (
                     <option key={size} value={size}>{size}</option>
@@ -275,9 +327,9 @@ const DataTable = ({
               ))}
             </tr>
 
-            {/* Column Filters Row */}
+            {/* Column Filters Row (Only for Client-side) */}
             <AnimatePresence>
-              {showColumnFilters && (
+              {!serverSide && showColumnFilters && (
                 <motion.tr
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: 'auto' }}
@@ -375,15 +427,15 @@ const DataTable = ({
       </div>
 
       {/* Pagination Footer */}
-      {showPagination && !isLoading && sortedData.length > 0 && (
+      {showPagination && !isLoading && totalRecords > 0 && (
         <div className="flex flex-col sm:flex-row justify-between items-center px-6 py-4 gap-4 bg-slate-50/50 rounded-b-2xl border border-t-0 border-slate-100">
           <p className="text-xs font-bold text-slate-500 tracking-tight">
-            Showing <span className="text-slate-900">{(currentPage - 1) * pageSize + 1}</span> to <span className="text-slate-900">{Math.min(currentPage * pageSize, sortedData.length)}</span> of <span className="text-slate-900">{sortedData.length}</span> results
+            Showing <span className="text-slate-900">{(currentPage - 1) * pageSize + 1}</span> to <span className="text-slate-900">{Math.min(currentPage * pageSize, totalRecords)}</span> of <span className="text-slate-900">{totalRecords}</span> results
           </p>
           
           <div className="flex items-center gap-1">
             <button
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
               disabled={currentPage === 1}
               className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 disabled:opacity-40 disabled:bg-slate-50 transition-all hover:border-blue-300 hover:text-blue-600 shadow-sm"
             >
@@ -402,7 +454,7 @@ const DataTable = ({
                   return (
                     <button
                       key={pageNum}
-                      onClick={() => setCurrentPage(pageNum)}
+                      onClick={() => handlePageChange(pageNum)}
                       className={`min-w-[36px] h-9 rounded-xl text-xs font-black transition-all border ${
                         currentPage === pageNum 
                           ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/20' 
@@ -424,7 +476,7 @@ const DataTable = ({
             </div>
 
             <button
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              onClick={() => handlePageChange(Math.min(totalPages, currentPage + 1))}
               disabled={currentPage === totalPages}
               className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 disabled:opacity-40 disabled:bg-slate-50 transition-all hover:border-blue-300 hover:text-blue-600 shadow-sm"
             >

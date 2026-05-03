@@ -1,6 +1,7 @@
 const {
   parseFilters,
   fetchReportData,
+  fetchUnifiedReportData,
   buildReportXlsxBuffer,
   TYPE_LABELS,
   REPORT_TYPES_COLLEGE,
@@ -37,6 +38,26 @@ const getCollegeApplicationReports = async (req, res) => {
   }
 };
 
+const getUnifiedCollegeReport = async (req, res) => {
+  try {
+    const insCode = req.user.id;
+    const query = {
+      ...req.query,
+      submittedOnly: 'true',
+      paidOnly: 'true'
+    };
+    const data = await fetchUnifiedReportData(query, insCode);
+    res.json({
+      success: true,
+      ...data,
+      scope: 'college'
+    });
+  } catch (err) {
+    console.error('College unified report error:', err);
+    res.status(500).json({ message: err.message || 'Failed to fetch unified report' });
+  }
+};
+
 const exportCollegeApplicationReport = async (req, res) => {
   try {
     const insCode = req.user.id;
@@ -61,5 +82,6 @@ const exportCollegeApplicationReport = async (req, res) => {
 
 module.exports = {
   getCollegeApplicationReports,
+  getUnifiedCollegeReport,
   exportCollegeApplicationReport,
 };

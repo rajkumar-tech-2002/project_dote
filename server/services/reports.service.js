@@ -341,79 +341,243 @@ async function runDateCollectionDetailReport(where, params) {
 }
 
 /**
- * @param {string} type - report type
- * @param {object} filters - from parseFilters
- * @param {string|null} insCodeFilter - institution code to scope applications (college portal)
+ * Consolidated report fetching for the unified dashboard.
+ * Returns both aggregated chart data and paginated table data.
  */
-async function fetchReportData(type, filters, insCodeFilter = null) {
-  let { where, params } = buildWhereClause(filters);
-  ({ where, params } = applyCollegeScope(insCodeFilter, where, params));
-  ({ where, params } = await applyPaymentWhereClause(where, params, filters));
+async function fetchUnifiedReportData(params, insCodeFilter = null) {
+  const { 
+    dateFrom, 
+    dateTo, 
+    submittedOnly, 
+    paidOnly,
+    gender,
+    college,
+    district,
+    hostel,
+    appType,
+    search,
+    page = 1,
+    limit = 10 
+  } = params;
 
-  if (type === 'college') {
-    return getCollegeWiseRows(where, params);
+  // 1. Build Base Where Clause
+  let whereParts = ['1=1'];
+  let sqlParams = [];
+
+  if (submittedOnly === 'true' || submittedOnly === '1') {
+    whereParts.push('application_no IS NOT NULL');
   }
-  if (type === 'college_collection') {
-    return getCollegeWiseCollectionRows(where, params);
+  if (dateFrom) {
+    whereParts.push('DATE(created_at) >= ?');
+    sqlParams.push(dateFrom);
   }
-  if (type === 'date_collection') {
-    return runDateCollectionDetailReport(where, params);
+  if (dateTo) {
+    whereParts.push('DATE(created_at) <= ?');
+    sqlParams.push(dateTo);
   }
-  if (type === 'date') {
-    return runDateDetailReport(where, params);
+  if (gender) {
+    whereParts.push('gender = ?');
+    sqlParams.push(gender);
   }
-  return runGroupedReport(type, where, params);
+  if (district) {
+    whereParts.push('last_institution_district = ?');
+    sqlParams.push(district);
+  }
+  if (hostel) {
+    whereParts.push('hostel_choice = ?');
+    sqlParams.push(hostel === 'Yes' ? 'yes' : 'no');
+  }
+  if (appType) {
+    whereParts.push('admission_type = ?');
+    sqlParams.push(appType);
+  }
+  if (insCodeFilter || college) {
+    // If college filter is provided, it overrides insCodeFilter if they differ, 
+    // but usually insCodeFilter is for college-role restriction.
+    const targetCode = college || insCodeFilter;
+    whereParts.push('college_choices LIKE ?');
+    sqlParams.push(`%${String(targetCode)}%`);
+  }
+
+  // 2. Add Payment Filters if requested
+  const cfg = await resolveCollectionConfig();
+  if (paidOnly === 'true' || paidOnly === '1') {
+    if (cfg.statusColumn) {
+      const successStates = SUCCESS_PAYMENT_STATES.map((s) => `'${s}'`).join(', ');
+      whereParts.push(`LOWER(COALESCE(${cfg.statusColumn}, '')) IN (${successStates})`);
+    } else if (cfg.amountColumn) {
+      whereParts.push(`COALESCE(${cfg.amountColumn}, 0) > 0`);
+    }
+  }
+
+  // 3. Add Global Search
+  if (search) {
+    whereParts.push('(student_name LIKE ? OR application_no LIKE ? OR mobile LIKE ?)');
+    sqlParams.push(`%${search}%`, `%${search}%`, `%${search}%`);
+  }
+
+  const whereClause = whereParts.join(' AND ');
+
+  // 4. Fetch Table Data (Paginated)
+  const offset = (Number(page) - 1) * Number(limit);
+  const tableQuery = `
+    SELECT 
+      id,
+      application_no AS applicationNo,
+      admission_type AS appType,
+      student_name AS studentName,
+      gender,
+      college_choices AS collegeChoices,
+      last_institution_district AS district,
+      hostel_choice AS hostel,
+      application_status AS status,
+      mobile,
+      created_at AS createdAt,
+      payment_amount AS paidAmount,
+      payment_order_id AS orderId
+    FROM student_master
+    WHERE ${whereClause}
+    ORDER BY created_at DESC
+    LIMIT ? OFFSET ?
+  `;
+  const [rows] = await db.query(tableQuery, [...sqlParams, Number(limit), offset]);
+
+  // Fetch Total Count for Pagination
+  const [countRes] = await db.query(`SELECT COUNT(*) as total FROM student_master WHERE ${whereClause}`, sqlParams);
+  const total = countRes[0].total;
+
+  // Process rows for frontend (extract first choice college)
+  const processedRows = rows.map(r => {
+    let firstChoice = '—';
+    try {
+      const choices = JSON.parse(r.collegeChoices);
+      if (Array.isArray(choices) && choices.length > 0) firstChoice = choices[0];
+    } catch (e) {}
+    
+    return {
+      ...r,
+      collegeSelected: firstChoice,
+      hostel: normalizeHostelLabel(r.hostel),
+      createdAt: formatDate(r.createdAt),
+      paidAmount: r.paidAmount ? `₹${r.paidAmount}` : '—'
+    };
+  });
+
+  // 5. Fetch Aggregate Chart Data (Total Filtered Set)
+  
+  // Gender Aggregation
+  const [genderData] = await db.query(
+    `SELECT COALESCE(NULLIF(TRIM(gender), ''), 'Not specified') as label, COUNT(*) as count 
+     FROM student_master WHERE ${whereClause} GROUP BY label`, sqlParams
+  );
+
+  // Hostel Aggregation
+  const [hostelRaw] = await db.query(
+    `SELECT hostel_choice as label, COUNT(*) as count 
+     FROM student_master WHERE ${whereClause} GROUP BY label`, sqlParams
+  );
+  const hostelMap = new Map();
+  hostelRaw.forEach(r => {
+    const l = normalizeHostelLabel(r.label);
+    hostelMap.set(l, (hostelMap.get(l) || 0) + r.count);
+  });
+  const hostelData = [...hostelMap.entries()].map(([label, count]) => ({ label, count }));
+
+  // District Aggregation (Top 10 + Others)
+  const [districtRaw] = await db.query(
+    `SELECT COALESCE(NULLIF(TRIM(last_institution_district), ''), 'Not specified') as label, COUNT(*) as count 
+     FROM student_master WHERE ${whereClause} GROUP BY label ORDER BY count DESC`, sqlParams
+  );
+  const districtData = limitToTopN(districtRaw, 10);
+
+  // College Aggregation (Requires parsing JSON choices - using first choice for simplicity in aggregation)
+  const [studentsForCollege] = await db.query(`SELECT college_choices FROM student_master WHERE ${whereClause}`, sqlParams);
+  const collegeCountMap = new Map();
+  studentsForCollege.forEach(s => {
+    try {
+      const choices = JSON.parse(s.college_choices);
+      if (Array.isArray(choices) && choices.length > 0) {
+        const first = choices[0];
+        collegeCountMap.set(first, (collegeCountMap.get(first) || 0) + 1);
+      }
+    } catch (e) {}
+  });
+  const collegeRaw = [...collegeCountMap.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count);
+  const collegeData = limitToTopN(collegeRaw, 10);
+
+  // Monthly Trend (Line Chart)
+  const [trendData] = await db.query(
+    `SELECT DATE_FORMAT(created_at, '%b %Y') as label, COUNT(*) as count 
+     FROM student_master WHERE ${whereClause} 
+     GROUP BY label ORDER BY MIN(created_at) ASC`, sqlParams
+  );
+
+  return {
+    tableData: {
+      rows: processedRows,
+      total,
+      page: Number(page),
+      limit: Number(limit)
+    },
+    charts: {
+      gender: genderData,
+      hostel: hostelData,
+      district: districtData,
+      college: collegeData,
+      monthlyTrend: trendData
+    }
+  };
 }
 
-function buildReportXlsxBuffer(rows, type, filters, note, fileSlug, scopeLabel = null) {
-  const typeLabel = TYPE_LABELS[type] || type;
-  let sheetRows;
-  if (type === 'date') {
-    sheetRows = rows.map((r, idx) => ({
-      'Sl.No': idx + 1,
-      Date: r.label,
-      'Application Number': r.applicationNo ?? '—',
-      'Student Name': r.studentName ?? '—',
-      'Contact Number': r.contact ?? '—',
-    }));
-  } else if (type === 'date_collection') {
-    sheetRows = rows.map((r, idx) => ({
-      'Sl.No': idx + 1,
-      Date: r.label,
-      'Application Number': r.applicationNo ?? '—',
-      'Student Name': r.studentName ?? '—',
-      'Contact Number': r.contact ?? '—',
-      'Collection Amount': Number(r.count ?? 0),
-    }));
-  } else {
-    const dimCol = typeLabel;
-    const valueCol = type === 'college_collection' ? 'Collection Amount' : 'Count';
-    sheetRows = rows.map((r) => ({ [dimCol]: r.label, [valueCol]: r.count }));
+/**
+ * Helper to limit results to Top N and group others.
+ */
+function limitToTopN(data, n) {
+  if (data.length <= n) return data;
+  const top = data.slice(0, n);
+  const othersCount = data.slice(n).reduce((sum, item) => sum + item.count, 0);
+  return [...top, { label: 'Others', count: othersCount }];
+}
+
+function normalizeHostelLabel(val) {
+  if (!val) return 'Not specified';
+  const v = String(val).toLowerCase().trim();
+  if (v === 'yes' || v === 'y' || v === '1' || v === 'true') return 'Yes';
+  if (v === 'no' || v === 'n' || v === '0' || v === 'false') return 'No';
+  return 'Not specified';
+}
+
+function formatDate(val) {
+  if (!val) return '—';
+  try {
+    const d = new Date(val);
+    if (isNaN(d)) return '—';
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch (e) {
+    return '—';
   }
-  const ws = XLSX.utils.json_to_sheet(sheetRows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Report');
+}
 
-  const meta = [
-    { Field: 'Report type', Value: typeLabel },
-    { Field: 'Generated at', Value: new Date().toISOString() },
-    { Field: 'Submitted only', Value: filters.submittedOnly ? 'Yes' : 'No' },
-  ];
-  if (filters.dateFrom) meta.push({ Field: 'Date from', Value: filters.dateFrom });
-  if (filters.dateTo) meta.push({ Field: 'Date to', Value: filters.dateTo });
-  if (scopeLabel) meta.push({ Field: 'Scope', Value: scopeLabel });
-  if (note) meta.push({ Field: 'Note', Value: note });
-  const wsMeta = XLSX.utils.json_to_sheet(meta);
-  XLSX.utils.book_append_sheet(wb, wsMeta, 'Filters');
-
-  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-  const fname = `${fileSlug}-${type}-${new Date().toISOString().slice(0, 10)}.xlsx`;
-  return { buffer: buf, filename: fname };
+async function resolveCollectionConfig() {
+  try {
+    const [cols] = await db.query("SHOW COLUMNS FROM student_master");
+    const names = cols.map(c => c.Field.toLowerCase());
+    
+    const amountColumn = CANDIDATE_AMOUNT_COLUMNS.find(c => names.includes(c));
+    const statusColumn = CANDIDATE_PAYMENT_STATUS_COLUMNS.find(c => names.includes(c));
+    
+    return { amountColumn, statusColumn };
+  } catch (e) {
+    return { amountColumn: null, statusColumn: null };
+  }
 }
 
 module.exports = {
   parseFilters,
   fetchReportData,
+  fetchUnifiedReportData,
   buildReportXlsxBuffer,
   TYPE_LABELS,
   REPORT_TYPES_ADMIN,

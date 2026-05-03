@@ -1,6 +1,7 @@
 const {
   parseFilters,
   fetchReportData,
+  fetchUnifiedReportData,
   buildReportXlsxBuffer,
   TYPE_LABELS,
   REPORT_TYPES_ADMIN,
@@ -31,6 +32,19 @@ const getApplicationReports = async (req, res) => {
   }
 };
 
+const getUnifiedReport = async (req, res) => {
+  try {
+    const data = await fetchUnifiedReportData(req.query, null);
+    res.json({
+      success: true,
+      ...data
+    });
+  } catch (err) {
+    console.error('Unified report error:', err);
+    res.status(500).json({ message: err.message || 'Failed to fetch unified report' });
+  }
+};
+
 const exportApplicationReport = async (req, res) => {
   try {
     const type = (req.query.type || 'gender').toLowerCase();
@@ -52,6 +66,7 @@ const exportApplicationReport = async (req, res) => {
 
 module.exports = {
   getApplicationReports,
+  getUnifiedReport,
   exportApplicationReport,
   REPORT_TYPES: REPORT_TYPES_ADMIN,
 };
