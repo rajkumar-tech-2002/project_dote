@@ -1,11 +1,11 @@
 const db = require('../config/db.config');
 const XLSX = require('xlsx');
 
-const CANDIDATE_AMOUNT_COLUMNS = ['paid_amount', 'payment_amount', 'application_fee_amount', 'application_amount', 'fee_amount', 'amount_paid'];
-const CANDIDATE_PAYMENT_STATUS_COLUMNS = ['payment_status', 'payment_state', 'payment_flag'];
-const SUCCESS_PAYMENT_STATES = ['paid', 'success', 'successful', 'completed', 'captured'];
+const CANDIDATE_AMOUNT_COLUMNS = ['payment_amount', 'paid_amount', 'application_fee_amount', 'amount_paid'];
+const CANDIDATE_PAYMENT_STATUS_COLUMNS = ['application_status', 'payment_status', 'payment_state', 'payment_flag'];
+const SUCCESS_PAYMENT_STATES = ['paid', 'success', 'successful', 'completed', 'captured', 'submitted', 'verified'];
 
-const TYPE_LABELS = {
+exports.TYPE_LABELS = {
   date: 'Date',
   date_collection: 'Date',
   gender: 'Gender',
@@ -17,12 +17,12 @@ const TYPE_LABELS = {
   hostel: 'Hostel requirement',
 };
 
-const REPORT_TYPES_ADMIN = ['date', 'date_collection', 'gender', 'community', 'admission_type', 'college', 'college_collection', 'district', 'hostel'];
-const REPORT_TYPES_COLLEGE = ['date', 'date_collection', 'gender', 'community', 'admission_type', 'district', 'hostel'];
+exports.REPORT_TYPES_ADMIN = ['date', 'date_collection', 'gender', 'community', 'admission_type', 'college', 'college_collection', 'district', 'hostel'];
+exports.REPORT_TYPES_COLLEGE = ['date', 'date_collection', 'gender', 'community', 'admission_type', 'district', 'hostel'];
 
 let studentMasterColumnsCache = null;
 
-function formatDate(d) {
+function formatDateLabel(d) {
   if (!d || d === '—') return '—';
   const date = d instanceof Date ? d : new Date(d);
   if (isNaN(date.getTime())) return String(d);
@@ -32,13 +32,13 @@ function formatDate(d) {
   return `${day}-${month}-${year}`;
 }
 
-function parseFilters(query) {
+exports.parseFilters = (query) => {
   const dateFrom = query.dateFrom || null;
   const dateTo = query.dateTo || null;
   const submittedOnly = query.submittedOnly === 'true' || query.submittedOnly === '1';
   const paidOnly = query.paidOnly === 'true' || query.paidOnly === '1';
   return { dateFrom, dateTo, submittedOnly, paidOnly };
-}
+};
 
 function buildWhereClause(filters) {
   const parts = ['1=1'];
@@ -119,6 +119,7 @@ function amountExprFromConfig(cfg) {
   return `CASE WHEN LOWER(COALESCE(${cfg.statusColumn}, '')) IN (${successStates}) THEN COALESCE(${cfg.amountColumn}, 0) ELSE 0 END`;
 }
 
+/** Legacy helpers */
 async function getCollegeWiseRows(where, params) {
   const [students] = await db.query(`SELECT college_choices FROM student_master WHERE ${where}`, params);
   const codeCount = new Map();
@@ -229,7 +230,7 @@ async function runDateDetailReport(where, params) {
   );
   const rows = dbRows.map((r) => {
     const d = r.regDate;
-    const label = formatDate(d);
+    const label = formatDateLabel(d);
     const app = r.applicationNo != null && String(r.applicationNo).trim() !== '' ? String(r.applicationNo).trim() : '—';
     const contact =
       r.contact != null && String(r.contact).trim() !== '' ? String(r.contact).trim() : '—';
@@ -290,7 +291,7 @@ async function runGroupedReport(type, where, params) {
     params
   );
   const out = rows.map((r) => ({
-    label: formatDate(r.label),
+    label: formatDateLabel(r.label),
     count: Number(r.count),
   }));
   return { rows: out, note: null };
@@ -319,7 +320,7 @@ async function runDateCollectionDetailReport(where, params) {
 
   const rows = dbRows.map((r) => {
     const d = r.regDate;
-    const label = formatDate(d);
+    const label = formatDateLabel(d);
     const app = r.applicationNo != null && String(r.applicationNo).trim() !== '' ? String(r.applicationNo).trim() : '—';
     const contact =
       r.contact != null && String(r.contact).trim() !== '' ? String(r.contact).trim() : '—';
@@ -340,12 +341,85 @@ async function runDateCollectionDetailReport(where, params) {
   };
 }
 
-
 /**
- * Consolidated report fetching for the unified dashboard.
- * Returns both aggregated chart data and paginated table data.
+ * Main Exports
  */
-async function fetchUnifiedReportData(params, insCodeFilter = null) {
+
+exports.fetchReportData = async (type, filters, insCodeFilter = null) => {
+  let { where, params } = buildWhereClause(filters);
+  ({ where, params } = applyCollegeScope(insCodeFilter, where, params));
+  ({ where, params } = await applyPaymentWhereClause(where, params, filters));
+
+  if (type === 'college') {
+    return getCollegeWiseRows(where, params);
+  }
+  if (type === 'college_collection') {
+    return getCollegeWiseCollectionRows(where, params);
+  }
+  if (type === 'date_collection') {
+    return runDateCollectionDetailReport(where, params);
+  }
+  if (type === 'date') {
+    return runDateDetailReport(where, params);
+  }
+  return runGroupedReport(type, where, params);
+};
+
+exports.buildReportXlsxBuffer = (rows, type, filters, note, fileSlug, scopeLabel = null) => {
+  const typeLabel = exports.TYPE_LABELS[type] || type;
+  let sheetRows;
+  if (type === 'date') {
+    sheetRows = rows.map((r, idx) => ({
+      'Sl.No': idx + 1,
+      Date: r.label,
+      'Application Number': r.applicationNo ?? '—',
+      'Student Name': r.studentName ?? '—',
+      'Contact Number': r.contact ?? '—',
+    }));
+  } else if (type === 'date_collection') {
+    sheetRows = rows.map((r, idx) => ({
+      'Sl.No': idx + 1,
+      Date: r.label,
+      'Application Number': r.applicationNo ?? '—',
+      'Student Name': r.studentName ?? '—',
+      'Contact Number': r.contact ?? '—',
+      'Collection Amount': Number(r.count ?? 0),
+    }));
+  } else {
+    const dimCol = typeLabel;
+    const valueCol = type === 'college_collection' ? 'Collection Amount' : 'Count';
+    sheetRows = rows.map((r) => ({ [dimCol]: r.label, [valueCol]: r.count }));
+  }
+  const ws = XLSX.utils.json_to_sheet(sheetRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Report');
+
+  const meta = [
+    { Field: 'Report type', Value: typeLabel },
+    { Field: 'Generated at', Value: new Date().toISOString() },
+    { Field: 'Submitted only', Value: filters.submittedOnly ? 'Yes' : 'No' },
+  ];
+  if (filters.dateFrom) meta.push({ Field: 'Date from', Value: filters.dateFrom });
+  if (filters.dateTo) meta.push({ Field: 'Date to', Value: filters.dateTo });
+  if (scopeLabel) meta.push({ Field: 'Scope', Value: scopeLabel });
+  if (note) meta.push({ Field: 'Note', Value: note });
+  const wsMeta = XLSX.utils.json_to_sheet(meta);
+  XLSX.utils.book_append_sheet(wb, wsMeta, 'Filters');
+
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const fname = `${fileSlug}-${type}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return { buffer: buf, filename: fname };
+};
+
+/** Helper to limit results to Top N and group others. */
+function limitToTopN(data, n) {
+  if (data.length <= n) return data;
+  const top = data.slice(0, n);
+  const othersCount = data.slice(n).reduce((sum, item) => sum + item.count, 0);
+  return [...top, { label: 'Others', count: othersCount }];
+}
+
+exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
   const { 
     dateFrom, 
     dateTo, 
@@ -393,8 +467,6 @@ async function fetchUnifiedReportData(params, insCodeFilter = null) {
     sqlParams.push(appType);
   }
   if (insCodeFilter || college) {
-    // If college filter is provided, it overrides insCodeFilter if they differ, 
-    // but usually insCodeFilter is for college-role restriction.
     const targetCode = college || insCodeFilter;
     whereParts.push('college_choices LIKE ?');
     sqlParams.push(`%${String(targetCode)}%`);
@@ -447,7 +519,7 @@ async function fetchUnifiedReportData(params, insCodeFilter = null) {
   const [countRes] = await db.query(`SELECT COUNT(*) as total FROM student_master WHERE ${whereClause}`, sqlParams);
   const total = countRes[0].total;
 
-  // Process rows for frontend (extract first choice college)
+  // Process rows for frontend
   const processedRows = rows.map(r => {
     let firstChoice = '—';
     try {
@@ -459,20 +531,17 @@ async function fetchUnifiedReportData(params, insCodeFilter = null) {
       ...r,
       collegeSelected: firstChoice,
       hostel: normalizeHostelLabel(r.hostel),
-      createdAt: formatDate(r.createdAt),
+      createdAt: formatDateLabel(r.createdAt),
       paidAmount: r.paidAmount ? `₹${r.paidAmount}` : '—'
     };
   });
 
-  // 5. Fetch Aggregate Chart Data (Total Filtered Set)
-  
-  // Gender Aggregation
+  // 5. Fetch Aggregate Chart Data
   const [genderData] = await db.query(
     `SELECT COALESCE(NULLIF(TRIM(gender), ''), 'Not specified') as label, COUNT(*) as count 
      FROM student_master WHERE ${whereClause} GROUP BY label`, sqlParams
   );
 
-  // Hostel Aggregation
   const [hostelRaw] = await db.query(
     `SELECT hostel_choice as label, COUNT(*) as count 
      FROM student_master WHERE ${whereClause} GROUP BY label`, sqlParams
@@ -484,14 +553,12 @@ async function fetchUnifiedReportData(params, insCodeFilter = null) {
   });
   const hostelData = [...hostelMap.entries()].map(([label, count]) => ({ label, count }));
 
-  // District Aggregation (Top 10 + Others)
   const [districtRaw] = await db.query(
     `SELECT COALESCE(NULLIF(TRIM(last_institution_district), ''), 'Not specified') as label, COUNT(*) as count 
      FROM student_master WHERE ${whereClause} GROUP BY label ORDER BY count DESC`, sqlParams
   );
   const districtData = limitToTopN(districtRaw, 10);
 
-  // College Aggregation (Requires parsing JSON choices - using first choice for simplicity in aggregation)
   const [studentsForCollege] = await db.query(`SELECT college_choices FROM student_master WHERE ${whereClause}`, sqlParams);
   const collegeCountMap = new Map();
   studentsForCollege.forEach(s => {
@@ -508,7 +575,6 @@ async function fetchUnifiedReportData(params, insCodeFilter = null) {
     .sort((a, b) => b.count - a.count);
   const collegeData = limitToTopN(collegeRaw, 10);
 
-  // Monthly Trend (Line Chart)
   const [trendData] = await db.query(
     `SELECT DATE_FORMAT(created_at, '%b %Y') as label, COUNT(*) as count 
      FROM student_master WHERE ${whereClause} 
@@ -530,95 +596,4 @@ async function fetchUnifiedReportData(params, insCodeFilter = null) {
       monthlyTrend: trendData
     }
   };
-}
-
-/**
- * Helper to limit results to Top N and group others.
- */
-function limitToTopN(data, n) {
-  if (data.length <= n) return data;
-  const top = data.slice(0, n);
-  const othersCount = data.slice(n).reduce((sum, item) => sum + item.count, 0);
-  return [...top, { label: 'Others', count: othersCount }];
-}
-
-/**
- * @param {string} type - report type
- * @param {object} filters - from parseFilters
- * @param {string|null} insCodeFilter - institution code to scope applications (college portal)
- */
-async function fetchReportData(type, filters, insCodeFilter = null) {
-  let { where, params } = buildWhereClause(filters);
-  ({ where, params } = applyCollegeScope(insCodeFilter, where, params));
-  ({ where, params } = await applyPaymentWhereClause(where, params, filters));
-
-  if (type === 'college') {
-    return getCollegeWiseRows(where, params);
-  }
-  if (type === 'college_collection') {
-    return getCollegeWiseCollectionRows(where, params);
-  }
-  if (type === 'date_collection') {
-    return runDateCollectionDetailReport(where, params);
-  }
-  if (type === 'date') {
-    return runDateDetailReport(where, params);
-  }
-  return runGroupedReport(type, where, params);
-}
-
-function buildReportXlsxBuffer(rows, type, filters, note, fileSlug, scopeLabel = null) {
-  const typeLabel = TYPE_LABELS[type] || type;
-  let sheetRows;
-  if (type === 'date') {
-    sheetRows = rows.map((r, idx) => ({
-      'Sl.No': idx + 1,
-      Date: r.label,
-      'Application Number': r.applicationNo ?? '—',
-      'Student Name': r.studentName ?? '—',
-      'Contact Number': r.contact ?? '—',
-    }));
-  } else if (type === 'date_collection') {
-    sheetRows = rows.map((r, idx) => ({
-      'Sl.No': idx + 1,
-      Date: r.label,
-      'Application Number': r.applicationNo ?? '—',
-      'Student Name': r.studentName ?? '—',
-      'Contact Number': r.contact ?? '—',
-      'Collection Amount': Number(r.count ?? 0),
-    }));
-  } else {
-    const dimCol = typeLabel;
-    const valueCol = type === 'college_collection' ? 'Collection Amount' : 'Count';
-    sheetRows = rows.map((r) => ({ [dimCol]: r.label, [valueCol]: r.count }));
-  }
-  const ws = XLSX.utils.json_to_sheet(sheetRows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Report');
-
-  const meta = [
-    { Field: 'Report type', Value: typeLabel },
-    { Field: 'Generated at', Value: new Date().toISOString() },
-    { Field: 'Submitted only', Value: filters.submittedOnly ? 'Yes' : 'No' },
-  ];
-  if (filters.dateFrom) meta.push({ Field: 'Date from', Value: filters.dateFrom });
-  if (filters.dateTo) meta.push({ Field: 'Date to', Value: filters.dateTo });
-  if (scopeLabel) meta.push({ Field: 'Scope', Value: scopeLabel });
-  if (note) meta.push({ Field: 'Note', Value: note });
-  const wsMeta = XLSX.utils.json_to_sheet(meta);
-  XLSX.utils.book_append_sheet(wb, wsMeta, 'Filters');
-
-  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-  const fname = `${fileSlug}-${type}-${new Date().toISOString().slice(0, 10)}.xlsx`;
-  return { buffer: buf, filename: fname };
-}
-
-module.exports = {
-  parseFilters,
-  fetchReportData,
-  fetchUnifiedReportData,
-  buildReportXlsxBuffer,
-  TYPE_LABELS,
-  REPORT_TYPES_ADMIN,
-  REPORT_TYPES_COLLEGE,
 };
