@@ -60,6 +60,11 @@ const getMasterData = async (req, res) => {
     const envFee = Number(process.env.DEFAULT_APPLICATION_FEE || process.env.APPLICATION_FEE || 500);
     const defaultApplicationFee = Number.isFinite(envFee) && envFee >= 0 ? Math.round(envFee) : 500;
 
+    // Communities with fee = 0 in fees_master get free submission (no payment required)
+    const noFeeCommunities = communityFees
+      .filter(f => Number(f.fees) === 0)
+      .map(f => String(f.community).trim().toUpperCase());
+
     res.json({
       success: true,
       // Hierarchical Religion -> Community -> Caste mapping
@@ -68,6 +73,7 @@ const getMasterData = async (req, res) => {
       communities, // From community_master
       districts,   // From district_master (with states)
       communityFees,
+      noFeeCommunities,
       defaultApplicationFee,
       religion:          religions.map(r => r.religion_name),
       gender:            orderedMerge(genderRows.map(r => r.gender),            ['Male', 'Female', 'Transgender']),

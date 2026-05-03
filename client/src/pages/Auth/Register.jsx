@@ -58,12 +58,6 @@ const Toast = ({ message, type = 'success', onClose }) => {
   );
 };
 
-const ADMISSION_OPTIONS = [
-  { value: 'First Year', label: 'First Year' },
-  { value: 'Lateral Entry', label: 'Lateral Entry' },
-  { value: 'Part Time', label: 'Part Time' },
-];
-
 const Register = () => {
   const [formData, setFormData] = useState({
     fullName: '',
@@ -76,7 +70,24 @@ const Register = () => {
   const [toast, setToast] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [admissionOptions, setAdmissionOptions] = useState([]);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    axios.get('/api/master').then(res => {
+      const types = res.data?.admissionType;
+      if (Array.isArray(types) && types.length) {
+        setAdmissionOptions(types.map(t => ({ value: t, label: t })));
+        setFormData(prev => ({ ...prev, admissionType: types[0] }));
+      }
+    }).catch(() => {
+      setAdmissionOptions([
+        { value: 'First Year', label: 'First Year' },
+        { value: 'Lateral Entry', label: 'Lateral Entry' },
+        { value: 'Part Time', label: 'Part Time' },
+      ]);
+    });
+  }, []);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -202,7 +213,7 @@ const Register = () => {
             <div className="space-y-3">
               <label className="text-[11px] font-black text-slate-400 uppercase tracking-widest px-1">Admission Category</label>
               <div className="grid grid-cols-3 gap-3">
-                {ADMISSION_OPTIONS.map((opt) => (
+                {admissionOptions.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"

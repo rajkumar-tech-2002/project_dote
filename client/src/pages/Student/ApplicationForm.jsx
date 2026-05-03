@@ -117,10 +117,6 @@ function communityApplicationFeeInr(community, master) {
   const def = Number(master?.defaultApplicationFee);
   const defaultFee = Number.isFinite(def) && def >= 0 ? Math.round(def) : 500;
   const c = (community || '').trim().toLowerCase();
-  
-  // Requirement: MBC base fee is 150
-  if (c === 'mbc' || c === 'mbc/dnc' || c === 'mbc & dnc') return 150;
-  
   if (!c) return defaultFee;
   if (!Array.isArray(list)) return defaultFee;
   const row = list.find(
@@ -129,9 +125,6 @@ function communityApplicationFeeInr(community, master) {
   if (row == null || !Number.isFinite(Number(row.fees))) return defaultFee;
   return Math.max(0, Math.round(Number(row.fees)));
 }
-
-/** SC / SCA / ST: always zero fee on the portal (direct submit). Others use fees_master + default. */
-const STATUTORY_NO_FEE_COMMUNITIES = ['SC', 'SCA', 'ST'];
 const COMMON_UPLOAD_ACCEPT = '.pdf,.jpg,.jpeg';
 const COMMON_UPLOAD_LABEL = 'PDF / JPG / JPEG';
 
@@ -161,10 +154,9 @@ const getDocumentRequirements = (data) => {
 
 function payableApplicationFeeInr(community, master, collegeCount = 1) {
   const c = (community || '').trim().toUpperCase();
-  if (STATUTORY_NO_FEE_COMMUNITIES.includes(c)) return 0;
+  const noFeeList = Array.isArray(master?.noFeeCommunities) ? master.noFeeCommunities : [];
+  if (noFeeList.includes(c)) return 0;
   const baseFee = communityApplicationFeeInr(community, master);
-  // Requirement: Total Fees = Number of Selected Colleges × Base Fee
-  // Minimum 1 college if we are calculating a baseline (e.g. in Step 1)
   const count = Math.max(0, collegeCount);
   return baseFee * count;
 }
@@ -991,6 +983,7 @@ const ApplicationForm = () => {
           fullName: formData.fullName,
           collegeCount: selectedCount,
           baseFee: communityApplicationFeeInr(formData.community, master),
+          noFeeCommunities: master?.noFeeCommunities || [],
         },
       });
     }
@@ -1563,7 +1556,7 @@ const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory,
           <div className="flex-1">
             <h4 className="text-sm font-black text-blue-950 uppercase tracking-tight mb-4">Application Fee Summary</h4>
             
-            {!STATUTORY_NO_FEE_COMMUNITIES.includes((data.community || '').trim().toUpperCase()) ? (
+            {!(master?.noFeeCommunities || []).includes((data.community || '').trim().toUpperCase()) ? (
               <div className="space-y-3">
                 <div className="flex justify-between items-center text-xs border-b border-slate-200 pb-2">
                   <span className="font-bold text-slate-500 uppercase tracking-wider">Base Fee ({data.community})</span>
@@ -1734,8 +1727,8 @@ const PersonalDetails = ({ data, errors, onChange, master, disabled, application
             {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(communityApplicationFeeInr(data.community, master))}
             <span className="text-[9px] font-bold uppercase ml-1 opacity-70">per college</span>
           </span>
-          {STATUTORY_NO_FEE_COMMUNITIES.includes((data.community || '').trim().toUpperCase()) ? (
-            <span className="text-emerald-800 font-bold"> (SC / SCA / ST — no fee; submit without payment page)</span>
+          {(master?.noFeeCommunities || []).includes((data.community || '').trim().toUpperCase()) ? (
+            <span className="text-emerald-800 font-bold"> (No fee community — submit without payment)</span>
           ) : (
             <span className="text-slate-600 font-medium italic block mt-0.5"> (Total Fees = Number of Colleges × Base Fee)</span>
           )}
