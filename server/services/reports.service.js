@@ -340,76 +340,6 @@ async function runDateCollectionDetailReport(where, params) {
   };
 }
 
-/**
- * @param {string} type - report type
- * @param {object} filters - from parseFilters
- * @param {string|null} insCodeFilter - institution code to scope applications (college portal)
- */
-async function fetchReportData(type, filters, insCodeFilter = null) {
-  let { where, params } = buildWhereClause(filters);
-  ({ where, params } = applyCollegeScope(insCodeFilter, where, params));
-  ({ where, params } = await applyPaymentWhereClause(where, params, filters));
-
-  if (type === 'college') {
-    return getCollegeWiseRows(where, params);
-  }
-  if (type === 'college_collection') {
-    return getCollegeWiseCollectionRows(where, params);
-  }
-  if (type === 'date_collection') {
-    return runDateCollectionDetailReport(where, params);
-  }
-  if (type === 'date') {
-    return runDateDetailReport(where, params);
-  }
-  return runGroupedReport(type, where, params);
-}
-
-function buildReportXlsxBuffer(rows, type, filters, note, fileSlug, scopeLabel = null) {
-  const typeLabel = TYPE_LABELS[type] || type;
-  let sheetRows;
-  if (type === 'date') {
-    sheetRows = rows.map((r, idx) => ({
-      'Sl.No': idx + 1,
-      Date: r.label,
-      'Application Number': r.applicationNo ?? '—',
-      'Student Name': r.studentName ?? '—',
-      'Contact Number': r.contact ?? '—',
-    }));
-  } else if (type === 'date_collection') {
-    sheetRows = rows.map((r, idx) => ({
-      'Sl.No': idx + 1,
-      Date: r.label,
-      'Application Number': r.applicationNo ?? '—',
-      'Student Name': r.studentName ?? '—',
-      'Contact Number': r.contact ?? '—',
-      'Collection Amount': Number(r.count ?? 0),
-    }));
-  } else {
-    const dimCol = typeLabel;
-    const valueCol = type === 'college_collection' ? 'Collection Amount' : 'Count';
-    sheetRows = rows.map((r) => ({ [dimCol]: r.label, [valueCol]: r.count }));
-  }
-  const ws = XLSX.utils.json_to_sheet(sheetRows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Report');
-
-  const meta = [
-    { Field: 'Report type', Value: typeLabel },
-    { Field: 'Generated at', Value: new Date().toISOString() },
-    { Field: 'Submitted only', Value: filters.submittedOnly ? 'Yes' : 'No' },
-  ];
-  if (filters.dateFrom) meta.push({ Field: 'Date from', Value: filters.dateFrom });
-  if (filters.dateTo) meta.push({ Field: 'Date to', Value: filters.dateTo });
-  if (scopeLabel) meta.push({ Field: 'Scope', Value: scopeLabel });
-  if (note) meta.push({ Field: 'Note', Value: note });
-  const wsMeta = XLSX.utils.json_to_sheet(meta);
-  XLSX.utils.book_append_sheet(wb, wsMeta, 'Filters');
-
-  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
-  const fname = `${fileSlug}-${type}-${new Date().toISOString().slice(0, 10)}.xlsx`;
-  return { buffer: buf, filename: fname };
-}
 
 /**
  * Consolidated report fetching for the unified dashboard.
@@ -610,6 +540,77 @@ function limitToTopN(data, n) {
   const top = data.slice(0, n);
   const othersCount = data.slice(n).reduce((sum, item) => sum + item.count, 0);
   return [...top, { label: 'Others', count: othersCount }];
+}
+
+/**
+ * @param {string} type - report type
+ * @param {object} filters - from parseFilters
+ * @param {string|null} insCodeFilter - institution code to scope applications (college portal)
+ */
+async function fetchReportData(type, filters, insCodeFilter = null) {
+  let { where, params } = buildWhereClause(filters);
+  ({ where, params } = applyCollegeScope(insCodeFilter, where, params));
+  ({ where, params } = await applyPaymentWhereClause(where, params, filters));
+
+  if (type === 'college') {
+    return getCollegeWiseRows(where, params);
+  }
+  if (type === 'college_collection') {
+    return getCollegeWiseCollectionRows(where, params);
+  }
+  if (type === 'date_collection') {
+    return runDateCollectionDetailReport(where, params);
+  }
+  if (type === 'date') {
+    return runDateDetailReport(where, params);
+  }
+  return runGroupedReport(type, where, params);
+}
+
+function buildReportXlsxBuffer(rows, type, filters, note, fileSlug, scopeLabel = null) {
+  const typeLabel = TYPE_LABELS[type] || type;
+  let sheetRows;
+  if (type === 'date') {
+    sheetRows = rows.map((r, idx) => ({
+      'Sl.No': idx + 1,
+      Date: r.label,
+      'Application Number': r.applicationNo ?? '—',
+      'Student Name': r.studentName ?? '—',
+      'Contact Number': r.contact ?? '—',
+    }));
+  } else if (type === 'date_collection') {
+    sheetRows = rows.map((r, idx) => ({
+      'Sl.No': idx + 1,
+      Date: r.label,
+      'Application Number': r.applicationNo ?? '—',
+      'Student Name': r.studentName ?? '—',
+      'Contact Number': r.contact ?? '—',
+      'Collection Amount': Number(r.count ?? 0),
+    }));
+  } else {
+    const dimCol = typeLabel;
+    const valueCol = type === 'college_collection' ? 'Collection Amount' : 'Count';
+    sheetRows = rows.map((r) => ({ [dimCol]: r.label, [valueCol]: r.count }));
+  }
+  const ws = XLSX.utils.json_to_sheet(sheetRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Report');
+
+  const meta = [
+    { Field: 'Report type', Value: typeLabel },
+    { Field: 'Generated at', Value: new Date().toISOString() },
+    { Field: 'Submitted only', Value: filters.submittedOnly ? 'Yes' : 'No' },
+  ];
+  if (filters.dateFrom) meta.push({ Field: 'Date from', Value: filters.dateFrom });
+  if (filters.dateTo) meta.push({ Field: 'Date to', Value: filters.dateTo });
+  if (scopeLabel) meta.push({ Field: 'Scope', Value: scopeLabel });
+  if (note) meta.push({ Field: 'Note', Value: note });
+  const wsMeta = XLSX.utils.json_to_sheet(meta);
+  XLSX.utils.book_append_sheet(wb, wsMeta, 'Filters');
+
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const fname = `${fileSlug}-${type}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return { buffer: buf, filename: fname };
 }
 
 module.exports = {

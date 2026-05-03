@@ -37,7 +37,7 @@ const DataTable = ({
   onSelectionChange,
   bulkActions,
   stickyColumnCount = 0,
-  pageSizeOptions = [5, 10, 25, 50, 100],
+  pageSizeOptions = [10, 25, 50, 100],
   emptyMessage = "No results found",
   showToolbar = true,
   showPagination = true,
