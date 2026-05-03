@@ -52,7 +52,7 @@ const tooltipStyle = {
 /**
  * @param {'admin'|'college'} variant — college omits college-wise chart
  */
-export default function ReportChartBlock({ reportType, rows, loading, payloadTitle, variant = 'admin' }) {
+export default function ReportChartBlock({ reportType, rows, loading, payloadTitle, variant = 'admin', summaryOnly = false }) {
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-IN', {
       style: 'currency',
@@ -73,7 +73,6 @@ export default function ReportChartBlock({ reportType, rows, loading, payloadTit
       return [...map.entries()]
         .map(([label, count]) => ({ label, count }))
         .sort((a, b) => {
-          // Try date sort if possible
           try {
             const da = new Date(a.label.split('-').reverse().join('-'));
             const db = new Date(b.label.split('-').reverse().join('-'));
@@ -125,17 +124,37 @@ export default function ReportChartBlock({ reportType, rows, loading, payloadTit
     return { data: [row], keys };
   }, [rows]);
 
-  const chartHeight = useMemo(() => {
-    if (variant === 'admin' && (reportType === 'college' || reportType === 'college_collection') && chartInputRows.length) {
-      return Math.min(Math.max(120 + chartInputRows.length * 35, 400), 1200);
-    }
-    return 450;
-  }, [reportType, chartInputRows.length, variant]);
-
   const chartTitle = CHART_TITLE_MAP[reportType] || 'Statistical Analysis';
 
   const renderChart = () => {
     if (!chartData || chartData.length === 0) return null;
+
+    // In summary mode, we prefer a Pie chart for distributions
+    if (summaryOnly) {
+      return (
+        <PieChart>
+          <Pie
+            data={pieData}
+            dataKey="value"
+            nameKey="name"
+            cx="50%"
+            cy="50%"
+            innerRadius={45}
+            outerRadius={70}
+            paddingAngle={5}
+            animationDuration={1000}
+          >
+            {pieData.map((_, i) => (
+              <Cell key={i} fill={COLORS[i % COLORS.length]} stroke="transparent" />
+            ))}
+          </Pie>
+          <Tooltip 
+            contentStyle={{ ...tooltipStyle, padding: '8px', fontSize: '10px' }} 
+            formatter={(v) => [reportType.includes('collection') ? formatCurrency(v) : v, 'Total']}
+          />
+        </PieChart>
+      );
+    }
 
     const showCollegeChart = variant === 'admin' && (reportType === 'college' || reportType === 'college_collection');
 
@@ -340,10 +359,10 @@ export default function ReportChartBlock({ reportType, rows, loading, payloadTit
   };
 
   return (
-    <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm p-8 h-full flex flex-col min-h-[500px]">
-      <div className="mb-8">
-        <h2 className="text-xl font-black text-slate-900 tracking-tight">{chartTitle}</h2>
-        <p className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mt-1">{payloadTitle || 'Visualization'}</p>
+    <div className={`bg-white ${summaryOnly ? 'rounded-3xl p-6 border border-slate-100 shadow-sm' : 'rounded-[2.5rem] border border-slate-100 shadow-sm p-8 h-full'} flex flex-col ${summaryOnly ? 'min-h-[300px]' : 'min-h-[500px]'}`}>
+      <div className={summaryOnly ? 'mb-4' : 'mb-8'}>
+        <h2 className={`${summaryOnly ? 'text-sm' : 'text-xl'} font-black text-slate-900 tracking-tight`}>{chartTitle}</h2>
+        <p className={`${summaryOnly ? 'text-[8px]' : 'text-xs'} font-bold text-slate-400 uppercase tracking-[0.2em] mt-1`}>{payloadTitle || 'Visualization'}</p>
       </div>
 
       <div className="flex-1 w-full relative">
@@ -357,15 +376,15 @@ export default function ReportChartBlock({ reportType, rows, loading, payloadTit
           <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 gap-4">
             {loading ? (
               <>
-                <div className="w-10 h-10 border-4 border-slate-100 border-t-blue-600 rounded-full animate-spin" />
-                <span className="text-sm font-bold uppercase tracking-widest">Generating Chart…</span>
+                <div className={`${summaryOnly ? 'w-6 h-6 border-2' : 'w-10 h-10 border-4'} border-slate-100 border-t-blue-600 rounded-full animate-spin`} />
+                <span className={`${summaryOnly ? 'text-[10px]' : 'text-sm'} font-bold uppercase tracking-widest`}>Analyzing…</span>
               </>
             ) : (
               <>
-                <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center">
-                  <BarChart3 size={32} className="opacity-20" />
+                <div className={`${summaryOnly ? 'w-10 h-10' : 'w-16 h-16'} bg-slate-50 rounded-full flex items-center justify-center`}>
+                  <BarChart3 size={summaryOnly ? 20 : 32} className="opacity-20" />
                 </div>
-                <span className="text-sm font-bold">No statistical data to visualize</span>
+                <span className={`${summaryOnly ? 'text-[10px]' : 'text-sm'} font-bold`}>No data</span>
               </>
             )}
           </div>

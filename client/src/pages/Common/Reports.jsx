@@ -3,9 +3,11 @@ import MainLayout from '../../components/layout/MainLayout';
 import ReportChartBlock from '../../components/reports/ReportChartBlock';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { FileSpreadsheet, FileText, Filter, RefreshCw, BarChart3 } from 'lucide-react';
+import { FileSpreadsheet, FileText, Filter, RefreshCw, BarChart3, Download } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import DataTable from '../../components/DataTable';
+import * as XLSX from '../../../node_modules/xlsx/xlsx.mjs';
+import { formatDateTime } from '../../utils/dateUtils';
 
 const ALL_REPORT_TABS = [
   { id: 'date', label: 'Date wise' },
@@ -88,42 +90,6 @@ const Reports = ({ role }) => {
     load();
   }, [load]);
 
-  const handleExport = async () => {
-    try {
-      const res = await axios.get(`${apiBase}/export?${queryParams()}`, {
-        withCredentials: true,
-        responseType: 'blob',
-      });
-      const dispo = res.headers['content-disposition'];
-      let filename = `report-${reportType}.xlsx`;
-      if (dispo && dispo.includes('filename=')) {
-        const m = dispo.match(/filename="?([^";]+)"?/);
-        if (m) filename = m[1];
-      }
-      const url = window.URL.createObjectURL(new Blob([res.data]));
-      const a = document.createElement('a');
-      a.href = url;
-      a.setAttribute('download', filename);
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-      toast.success('Excel file downloaded');
-    } catch (e) {
-      if (e.response?.data instanceof Blob) {
-        const text = await e.response.data.text();
-        try {
-          const j = JSON.parse(text);
-          toast.error(j.message || 'Export failed');
-        } catch {
-          toast.error('Export failed');
-        }
-      } else {
-        toast.error(e.response?.data?.message || 'Export failed');
-      }
-    }
-  };
-
   const rows = payload?.rows || [];
   const isDateWiseList = reportType === 'date';
   const isDateCollectionList = reportType === 'date_collection';
@@ -137,6 +103,54 @@ const Reports = ({ role }) => {
       currency: 'INR',
       maximumFractionDigits: 0,
     }).format(Number(value || 0)), []);
+
+  const handleExport = () => {
+    if (!rows.length) {
+      toast.info('No data available to export');
+      return;
+    }
+
+    try {
+      // Prepare data for Excel
+      const excelRows = rows.map((row, index) => {
+        if (isStudentDetailTable) {
+          const base = {
+            'Sl.No': index + 1,
+            'Date': row.label,
+            'Application Number': row.applicationNo || '—',
+            'Student Name': row.studentName || '—',
+            'Contact Number': row.contact || '—',
+          };
+          if (isDateCollectionList) {
+            base['Collection'] = row.count;
+          }
+          return base;
+        } else {
+          const base = {
+            'Sl.No': index + 1,
+            [payload?.title || 'Category']: row.label,
+          };
+          base[isCollectionReport ? 'Collection' : 'Count'] = row.count;
+          return base;
+        }
+      });
+
+      // Add a footer row with download date/time
+      excelRows.push({}); // Empty spacer row
+      excelRows.push({
+        [isStudentDetailTable ? 'Sl.No' : (payload?.title || 'Category')]: `Downloaded on: ${formatDateTime(new Date())}`
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(excelRows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Report');
+      XLSX.writeFile(workbook, `report-${reportType}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      toast.success('Excel report downloaded');
+    } catch (e) {
+      console.error(e);
+      toast.error('Export failed');
+    }
+  };
 
   const handlePdfExport = () => {
     if (!rows.length) return;
@@ -169,22 +183,28 @@ const Reports = ({ role }) => {
       const cols = [
         {
           header: "Sl.No",
-          accessor: "_sn",
-          width: "60px",
-          render: (_, __, i) => <span className="text-slate-400 font-mono text-xs">{i + 1}.</span>
+          accessor: "label", // Just a dummy for index
+          width: "80px",
+          render: (_, __, i, ___, currentPage, pageSize) => (
+            <span className="text-slate-400 font-mono text-xs">
+              {((currentPage - 1) * pageSize) + i + 1}.
+            </span>
+          )
         },
         {
           header: "Date",
           accessor: "label",
           sortable: true,
           filterable: true,
+          width: "150px",
           render: (val) => <span className="font-medium text-slate-700">{val}</span>
         },
         {
-          header: "Application Number",
+          header: "Application No",
           accessor: "applicationNo",
           sortable: true,
           filterable: true,
+          width: "180px",
           render: (val) => <span className="font-bold text-blue-600">{val || '—'}</span>
         },
         {
@@ -192,12 +212,15 @@ const Reports = ({ role }) => {
           accessor: "studentName",
           sortable: true,
           filterable: true,
+          width: "250px",
           render: (val) => <span className="font-bold text-slate-800">{val || '—'}</span>
         },
         {
           header: "Contact Number",
           accessor: "contact",
+          sortable: true,
           filterable: true,
+          width: "150px",
           render: (val) => <span className="text-xs font-medium text-slate-500">{val || '—'}</span>
         }
       ];
@@ -206,12 +229,23 @@ const Reports = ({ role }) => {
           header: "Collection",
           accessor: "count",
           sortable: true,
+          width: "150px",
           render: (val) => <span className="font-black text-slate-900">{formatCollection(val)}</span>
         });
       }
       return cols;
     } else {
       const cols = [
+        {
+          header: "Sl.No",
+          accessor: "label",
+          width: "80px",
+          render: (_, __, i, ___, currentPage, pageSize) => (
+            <span className="text-slate-400 font-mono text-xs">
+              {((currentPage - 1) * pageSize) + i + 1}.
+            </span>
+          )
+        },
         {
           header: payload?.title || "Category",
           accessor: "label",
@@ -244,6 +278,7 @@ const Reports = ({ role }) => {
         header: isCollectionReport ? "Collection" : "Count",
         accessor: "count",
         sortable: true,
+        width: "150px",
         render: (val) => <span className="font-black text-slate-900">{isCollectionReport ? formatCollection(val) : val}</span>
       });
       return cols;
@@ -252,7 +287,7 @@ const Reports = ({ role }) => {
 
   return (
     <MainLayout role={role}>
-      <div className="space-y-8 animate-in fade-in duration-500">
+      <div className="space-y-8 animate-in fade-in duration-500 pb-12">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
             <div className={`flex items-center gap-2 ${accentColor} mb-1`}>
@@ -261,7 +296,7 @@ const Reports = ({ role }) => {
             </div>
             <h1 className="text-3xl font-black text-slate-900 tracking-tight">Application reports</h1>
             <p className="text-slate-500 text-sm mt-1 font-medium max-w-2xl">
-              {isAdmin ? 'Directorate-wide summaries' : 'Institution-specific summaries'}: each report type uses a dedicated chart. Export matches the table data.
+              {isAdmin ? 'Directorate-wide summaries' : 'Institution-specific summaries'}: View and export data in professional structured formats.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -278,10 +313,10 @@ const Reports = ({ role }) => {
               type="button"
               onClick={handleExport}
               disabled={loading || !rows.length}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition-all`}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold shadow-sm hover:bg-blue-700 disabled:opacity-50 transition-all`}
             >
               <FileSpreadsheet size={16} />
-              Download Excel
+              Excel
             </button>
             <button
               type="button"
@@ -290,7 +325,7 @@ const Reports = ({ role }) => {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold shadow-sm hover:bg-slate-800 disabled:opacity-50 transition-all"
             >
               <FileText size={16} />
-              Download PDF
+              PDF
             </button>
           </div>
         </div>
@@ -342,17 +377,17 @@ const Reports = ({ role }) => {
                 onChange={(e) => setSubmittedOnly(e.target.checked)}
                 className={`w-5 h-5 rounded-lg border-slate-300 ${isAdmin ? 'text-blue-600 focus:ring-blue-500' : 'text-emerald-600 focus:ring-emerald-500'}`}
               />
-              <span className="text-sm font-bold text-slate-700">Only students with an application number (submitted)</span>
+              <span className="text-sm font-bold text-slate-700">Only submitted applications</span>
             </label>
           </div>
         </div>
 
-        <div className={`grid ${isStudentDetailTable ? 'grid-cols-1' : 'xl:grid-cols-2'} gap-8`}>
-          <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden min-h-[480px]">
+        <div className="grid lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-8 bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden min-h-[500px]">
             <div className="px-8 py-6 border-b border-slate-50 flex items-center justify-between bg-slate-50/30">
               <div>
                 <h2 className="text-xl font-black text-slate-900 tracking-tight">{payload?.title || 'Report Data'}</h2>
-                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Detailed View</p>
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Detailed Data Table</p>
               </div>
               <div className="flex flex-col items-end">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">{headerTotalLabel}</span>
@@ -366,22 +401,60 @@ const Reports = ({ role }) => {
                 columns={columns}
                 data={rows}
                 isLoading={loading}
-                showToolbar={false}
+                showToolbar={true}
                 showSelection={false}
+                stickyColumnCount={1}
+                pageSizeOptions={[10, 25, 50, 100]}
                 emptyMessage="No records match these filters."
                 className="border-none shadow-none"
               />
             </div>
           </div>
 
-          <div className="min-w-0 flex flex-col">
+          <div className="lg:col-span-4 space-y-6">
             <ReportChartBlock
               variant={role}
               reportType={reportType}
               rows={rows}
               loading={loading}
               payloadTitle={payload?.title}
+              summaryOnly={true}
             />
+            
+            <div className="bg-slate-900 rounded-3xl p-6 text-white shadow-xl shadow-slate-200">
+               <h3 className="text-sm font-black uppercase tracking-widest mb-4 opacity-60">Export Options</h3>
+               <div className="space-y-3">
+                 <button 
+                  onClick={handleExport}
+                  disabled={!rows.length}
+                  className="w-full flex items-center justify-between p-4 bg-white/10 rounded-2xl hover:bg-white/20 transition-all group"
+                 >
+                   <div className="flex items-center gap-3">
+                     <FileSpreadsheet className="text-blue-400" size={20} />
+                     <div className="text-left">
+                       <p className="text-xs font-bold">Microsoft Excel</p>
+                       <p className="text-[10px] opacity-50">Download .xlsx file</p>
+                     </div>
+                   </div>
+                   <Download size={16} className="opacity-0 group-hover:opacity-100 transition-all" />
+                 </button>
+
+                 <button 
+                  onClick={handlePdfExport}
+                  disabled={!rows.length}
+                  className="w-full flex items-center justify-between p-4 bg-white/10 rounded-2xl hover:bg-white/20 transition-all group"
+                 >
+                   <div className="flex items-center gap-3">
+                     <FileText className="text-rose-400" size={20} />
+                     <div className="text-left">
+                       <p className="text-xs font-bold">PDF Document</p>
+                       <p className="text-[10px] opacity-50">Official Print format</p>
+                     </div>
+                   </div>
+                   <Download size={16} className="opacity-0 group-hover:opacity-100 transition-all" />
+                 </button>
+               </div>
+            </div>
           </div>
         </div>
       </div>

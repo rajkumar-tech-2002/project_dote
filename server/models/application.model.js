@@ -56,9 +56,10 @@ const Application = {
     let query = `
       SELECT ins_code, ins_name, ins_city, ins_district, ins_type, ins_type_id, ins_category, ins_status, ins_male_hostel, ins_female_hostel
       FROM institution_master
-      WHERE ins_type_id IN (1, 2)
+      WHERE ins_type_id = 1
         AND ins_status = 1
     `;
+    // WHERE ins_type_id IN (1, 2)
     const params = [];
 
     // Filtering by Hostel and Gender
