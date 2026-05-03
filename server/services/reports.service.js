@@ -341,6 +341,77 @@ async function runDateCollectionDetailReport(where, params) {
 }
 
 /**
+ * @param {string} type - report type
+ * @param {object} filters - from parseFilters
+ * @param {string|null} insCodeFilter - institution code to scope applications (college portal)
+ */
+async function fetchReportData(type, filters, insCodeFilter = null) {
+  let { where, params } = buildWhereClause(filters);
+  ({ where, params } = applyCollegeScope(insCodeFilter, where, params));
+  ({ where, params } = await applyPaymentWhereClause(where, params, filters));
+
+  if (type === 'college') {
+    return getCollegeWiseRows(where, params);
+  }
+  if (type === 'college_collection') {
+    return getCollegeWiseCollectionRows(where, params);
+  }
+  if (type === 'date_collection') {
+    return runDateCollectionDetailReport(where, params);
+  }
+  if (type === 'date') {
+    return runDateDetailReport(where, params);
+  }
+  return runGroupedReport(type, where, params);
+}
+
+function buildReportXlsxBuffer(rows, type, filters, note, fileSlug, scopeLabel = null) {
+  const typeLabel = TYPE_LABELS[type] || type;
+  let sheetRows;
+  if (type === 'date') {
+    sheetRows = rows.map((r, idx) => ({
+      'Sl.No': idx + 1,
+      Date: r.label,
+      'Application Number': r.applicationNo ?? '—',
+      'Student Name': r.studentName ?? '—',
+      'Contact Number': r.contact ?? '—',
+    }));
+  } else if (type === 'date_collection') {
+    sheetRows = rows.map((r, idx) => ({
+      'Sl.No': idx + 1,
+      Date: r.label,
+      'Application Number': r.applicationNo ?? '—',
+      'Student Name': r.studentName ?? '—',
+      'Contact Number': r.contact ?? '—',
+      'Collection Amount': Number(r.count ?? 0),
+    }));
+  } else {
+    const dimCol = typeLabel;
+    const valueCol = type === 'college_collection' ? 'Collection Amount' : 'Count';
+    sheetRows = rows.map((r) => ({ [dimCol]: r.label, [valueCol]: r.count }));
+  }
+  const ws = XLSX.utils.json_to_sheet(sheetRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Report');
+
+  const meta = [
+    { Field: 'Report type', Value: typeLabel },
+    { Field: 'Generated at', Value: new Date().toISOString() },
+    { Field: 'Submitted only', Value: filters.submittedOnly ? 'Yes' : 'No' },
+  ];
+  if (filters.dateFrom) meta.push({ Field: 'Date from', Value: filters.dateFrom });
+  if (filters.dateTo) meta.push({ Field: 'Date to', Value: filters.dateTo });
+  if (scopeLabel) meta.push({ Field: 'Scope', Value: scopeLabel });
+  if (note) meta.push({ Field: 'Note', Value: note });
+  const wsMeta = XLSX.utils.json_to_sheet(meta);
+  XLSX.utils.book_append_sheet(wb, wsMeta, 'Filters');
+
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  const fname = `${fileSlug}-${type}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return { buffer: buf, filename: fname };
+}
+
+/**
  * Consolidated report fetching for the unified dashboard.
  * Returns both aggregated chart data and paginated table data.
  */
@@ -539,39 +610,6 @@ function limitToTopN(data, n) {
   const top = data.slice(0, n);
   const othersCount = data.slice(n).reduce((sum, item) => sum + item.count, 0);
   return [...top, { label: 'Others', count: othersCount }];
-}
-
-function normalizeHostelLabel(val) {
-  if (!val) return 'Not specified';
-  const v = String(val).toLowerCase().trim();
-  if (v === 'yes' || v === 'y' || v === '1' || v === 'true') return 'Yes';
-  if (v === 'no' || v === 'n' || v === '0' || v === 'false') return 'No';
-  return 'Not specified';
-}
-
-function formatDate(val) {
-  if (!val) return '—';
-  try {
-    const d = new Date(val);
-    if (isNaN(d)) return '—';
-    return d.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  } catch (e) {
-    return '—';
-  }
-}
-
-async function resolveCollectionConfig() {
-  try {
-    const [cols] = await db.query("SHOW COLUMNS FROM student_master");
-    const names = cols.map(c => c.Field.toLowerCase());
-    
-    const amountColumn = CANDIDATE_AMOUNT_COLUMNS.find(c => names.includes(c));
-    const statusColumn = CANDIDATE_PAYMENT_STATUS_COLUMNS.find(c => names.includes(c));
-    
-    return { amountColumn, statusColumn };
-  } catch (e) {
-    return { amountColumn: null, statusColumn: null };
-  }
 }
 
 module.exports = {
