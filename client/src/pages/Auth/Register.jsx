@@ -154,7 +154,7 @@ const Register = () => {
               <span className="text-blue-400">Polytechnic Admissions</span>
             </p>
             <p className="text-lg text-slate-300 font-semibold leading-relaxed">
-              Official admission portal for Government and Government Aided Polytechnics for the Academic Year 2026–2027
+              Official admission portal for Government Polytechnics for the Academic Year 2026–2027
             </p>
           </div>
 

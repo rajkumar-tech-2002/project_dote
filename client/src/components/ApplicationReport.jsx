@@ -92,7 +92,7 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
             <div className="text-center flex-1">
               <h1 className="text-[20px] font-bold uppercase leading-tight">
                 APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br />
-                POLYTECHNIC COLLEGE 2025
+                POLYTECHNIC COLLEGE 2026
               </h1>
             </div>
             <div className="w-24"></div> {/* Spacer for symmetry */}

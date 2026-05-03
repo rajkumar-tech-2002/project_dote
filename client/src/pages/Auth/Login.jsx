@@ -252,7 +252,7 @@ const Login = () => {
               <span className="text-blue-400">Polytechnic Admissions</span>
             </p>
             <p className="text-xl text-slate-300 max-w-md font-semibold leading-relaxed">
-              Official admission portal for Government and Government Aided Polytechnics for the Academic Year 2026–2027
+              Official admission portal for Government Polytechnics for the Academic Year 2026–2027
             </p>
             {/* <div className="flex items-center gap-8 pt-4">
               <div>
