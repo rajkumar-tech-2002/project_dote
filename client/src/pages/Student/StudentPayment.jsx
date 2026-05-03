@@ -15,9 +15,6 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
-/** Same rule as ApplicationForm — these communities submit from step 9 without visiting this page. */
-const STATUTORY_NO_FEE_COMMUNITIES = ['SC', 'SCA', 'ST'];
-
 const MERCHANT_LABEL = 'DOTE — Tamil Nadu Admission';
 
 function formatInr(n) {
@@ -36,13 +33,14 @@ const StudentPayment = () => {
   const amountInr = Math.max(0, Math.round(Number(state.amountInr) || 0));
   const fullName = state.fullName || 'Applicant';
   const community = state.community || '';
+  const noFeeCommunities = Array.isArray(state.noFeeCommunities) ? state.noFeeCommunities : [];
 
   const [checking, setChecking] = useState(true);
   const [orderId] = useState(() => `ORD${Date.now().toString(36).toUpperCase()}`);
-  
+
   const feeLabel = useMemo(() => formatInr(amountInr), [amountInr]);
   const communityUpper = community.trim().toUpperCase();
-  const isStatutoryFree = STATUTORY_NO_FEE_COMMUNITIES.includes(communityUpper);
+  const isStatutoryFree = noFeeCommunities.includes(communityUpper);
 
   useEffect(() => {
     let cancelled = false;

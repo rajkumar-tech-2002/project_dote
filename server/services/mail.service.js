@@ -47,7 +47,7 @@ async function sendMail({ to, subject, text, html, attachments = [] }) {
     // Log success to DB
     try {
       await db.query(
-        'INSERT INTO mail_logs (recipient, subject, status, response) VALUES (?, ?, ?, ?)',
+        'INSERT INTO mail_logs (recipient_email, subject, status, error_message) VALUES (?, ?, ?, ?)',
         [to, subject, 'SUCCESS', JSON.stringify(info)]
       );
     } catch (logErr) {
@@ -62,8 +62,8 @@ async function sendMail({ to, subject, text, html, attachments = [] }) {
     // Log failure to DB
     try {
       await db.query(
-        'INSERT INTO mail_logs (recipient, subject, status, response) VALUES (?, ?, ?, ?)',
-        [to, subject, 'ERROR', err.message]
+        'INSERT INTO mail_logs (recipient_email, subject, status, error_message) VALUES (?, ?, ?, ?)',
+        [to, subject, 'FAILED', err.message]
       );
     } catch (logErr) {
       console.error('[mail] Could not log failure to DB:', logErr.message);
