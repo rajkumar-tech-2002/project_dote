@@ -235,6 +235,7 @@ const Register = () => {
                   <input
                     type={showPassword ? "text" : "password"}
                     name="password"
+                    autoComplete="new-password"
                     value={formData.password}
                     onChange={handleInputChange}
                     placeholder="••••••••"
@@ -255,6 +256,7 @@ const Register = () => {
                   <input
                     type={showPassword ? "text" : "password"}
                     name="confirmPassword"
+                    autoComplete="new-password"
                     value={formData.confirmPassword}
                     onChange={handleInputChange}
                     placeholder="••••••••"

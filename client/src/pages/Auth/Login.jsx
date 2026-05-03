@@ -403,6 +403,7 @@ const Login = () => {
                     <div className="relative group">
                       <input
                         type={showNewPassword ? "text" : "password"}
+                        autoComplete="new-password"
                         value={forgotNewPassword}
                         onChange={(e) => setForgotNewPassword(e.target.value)}
                         placeholder="••••••••"
@@ -424,6 +425,7 @@ const Login = () => {
                     </label>
                     <input
                       type="password"
+                      autoComplete="new-password"
                       value={forgotConfirmPassword}
                       onChange={(e) => setForgotConfirmPassword(e.target.value)}
                       placeholder="••••••••"
@@ -468,6 +470,7 @@ const Login = () => {
                       <input
                         type={showPassword ? "text" : "password"}
                         name="password"
+                        autoComplete="current-password"
                         value={formData.password}
                         onChange={handleInputChange}
                         placeholder="••••••••"
