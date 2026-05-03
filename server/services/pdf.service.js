@@ -74,7 +74,7 @@ const generateApplicationPDF = async (student, marks) => {
 
     doc.fontSize(14).font('Times-Bold').text('APPLICATION FORM FOR ADMISSION TO', 140, 55, { align: 'center', width: 350 });
     doc.fontSize(14).font('Times-Bold').text('GOVERNMENT', 140, 72, { align: 'center', width: 350 });
-    doc.fontSize(14).font('Times-Bold').text('POLYTECHNIC COLLEGE 2025', 140, 89, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('POLYTECHNIC COLLEGE 2026', 140, 89, { align: 'center', width: 350 });
     
     doc.fontSize(10).font('Times-Bold').text(`APPLICATION NO : ${student.application_no || '—'}`, 380, 130);
     doc.moveTo(50, 150).lineTo(545, 150).lineWidth(1.5).stroke();

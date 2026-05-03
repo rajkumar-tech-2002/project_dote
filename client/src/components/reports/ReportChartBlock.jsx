@@ -401,7 +401,7 @@ export default function ReportChartBlock({
   };
 
   return (
-    <div className={hideCard ? 'w-full h-full' : `bg-white ${summaryOnly ? 'rounded-3xl p-6 border border-slate-100 shadow-sm' : 'rounded-[2.5rem] border border-slate-100 shadow-sm p-8 h-full'} flex flex-col ${summaryOnly ? 'min-h-[300px]' : 'min-h-[500px]'}`}>
+    <div className={`flex flex-col ${hideCard ? 'w-full h-full' : `bg-white ${summaryOnly ? 'rounded-3xl p-6 border border-slate-100 shadow-sm' : 'rounded-[2.5rem] border border-slate-100 shadow-sm p-8 h-full'} ${summaryOnly ? 'min-h-[300px]' : 'min-h-[500px]'}`}`}>
       {!hideCard && (
         <div className={summaryOnly ? 'mb-4' : 'mb-8'}>
           <h2 className={`${summaryOnly ? 'text-sm' : 'text-xl'} font-black text-slate-900 tracking-tight`}>{chartTitle}</h2>

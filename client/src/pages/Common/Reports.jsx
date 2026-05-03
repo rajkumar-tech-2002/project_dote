@@ -323,23 +323,23 @@ const Reports = ({ role }) => {
         {/* --- Charts Grid --- */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
           <ChartCard icon={<Users className="text-blue-500" />} title="Gender Distribution">
-            <ReportChartBlock rows={dashboardData.charts.gender} loading={loading} summaryOnly={true} hideCard={true} />
+            <ReportChartBlock reportType="gender" rows={dashboardData.charts.gender} loading={loading} summaryOnly={true} hideCard={true} />
           </ChartCard>
           
           <ChartCard icon={<School className="text-emerald-500" />} title="Top Colleges">
-            <ReportChartBlock rows={dashboardData.charts.college} loading={loading} summaryOnly={true} hideCard={true} />
+            <ReportChartBlock reportType="college" rows={dashboardData.charts.college} loading={loading} summaryOnly={true} hideCard={true} />
           </ChartCard>
 
           <ChartCard icon={<MapPin className="text-rose-500" />} title="Top Districts">
-            <ReportChartBlock rows={dashboardData.charts.district} loading={loading} summaryOnly={true} hideCard={true} />
+            <ReportChartBlock reportType="district" rows={dashboardData.charts.district} loading={loading} summaryOnly={true} hideCard={true} />
           </ChartCard>
 
           <ChartCard icon={<Home className="text-amber-500" />} title="Hostel Preference">
-            <ReportChartBlock rows={dashboardData.charts.hostel} loading={loading} summaryOnly={true} hideCard={true} />
+            <ReportChartBlock reportType="hostel" rows={dashboardData.charts.hostel} loading={loading} summaryOnly={true} hideCard={true} />
           </ChartCard>
 
           <ChartCard icon={<Clock className="text-purple-500" />} title="Monthly Trend">
-            <ReportChartBlock rows={dashboardData.charts.monthlyTrend} loading={loading} summaryOnly={true} hideCard={true} type="line" />
+            <ReportChartBlock reportType="date" rows={dashboardData.charts.monthlyTrend} loading={loading} summaryOnly={true} hideCard={true} type="line" />
           </ChartCard>
         </div>
 
