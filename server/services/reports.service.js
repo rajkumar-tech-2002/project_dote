@@ -8,18 +8,16 @@ const SUCCESS_PAYMENT_STATES = ['paid', 'success', 'successful', 'completed', 'c
 
 exports.TYPE_LABELS = {
   date: 'Date',
-  date_collection: 'Date',
   gender: 'Gender',
   community: 'Community',
   admission_type: 'Admission Type',
   college: 'College',
-  college_collection: 'College',
-  district: 'District (last institution)',
+  district: 'District',
   hostel: 'Hostel requirement',
 };
 
-exports.REPORT_TYPES_ADMIN = ['date', 'date_collection', 'gender', 'community', 'admission_type', 'college', 'college_collection', 'district', 'hostel'];
-exports.REPORT_TYPES_COLLEGE = ['date', 'date_collection', 'gender', 'community', 'admission_type', 'district', 'hostel'];
+exports.REPORT_TYPES_ADMIN = ['date', 'gender', 'community', 'admission_type', 'college', 'district', 'hostel'];
+exports.REPORT_TYPES_COLLEGE = ['date', 'gender', 'community', 'admission_type', 'district', 'hostel'];
 
 /** Helper to format date label for charts */
 function formatDateLabel(d) {
@@ -85,9 +83,8 @@ exports.fetchReportData = async (type, filters, insCodeFilter = null) => {
 
   const where = whereParts.join(' AND ');
 
-  if (type === 'college' || type === 'college_collection') {
-    const select = type === 'college_collection' ? `, ${PAYMENT_AMOUNT_COL} AS amount` : '';
-    const [students] = await db.query(`SELECT college_choices ${select} FROM student_master WHERE ${where}`, params);
+  if (type === 'college') {
+    const [students] = await db.query(`SELECT college_choices FROM student_master WHERE ${where}`, params);
     const codeMap = new Map();
     for (const row of students) {
       if (!row.college_choices) continue;
@@ -95,12 +92,11 @@ exports.fetchReportData = async (type, filters, insCodeFilter = null) => {
         const arr = JSON.parse(row.college_choices);
         if (!Array.isArray(arr)) continue;
         const seen = new Set();
-        const val = type === 'college_collection' ? Number(row.amount || 0) : 1;
         for (const code of arr) {
           const c = String(code).trim();
           if (!c || seen.has(c)) continue;
           seen.add(c);
-          codeMap.set(c, (codeMap.get(c) || 0) + val);
+          codeMap.set(c, (codeMap.get(c) || 0) + 1);
         }
       } catch (e) {}
     }
@@ -111,18 +107,17 @@ exports.fetchReportData = async (type, filters, insCodeFilter = null) => {
     const rows = [...codeMap.entries()]
       .map(([code, count]) => ({ label: meta.has(code) ? `${meta.get(code)} (${code})` : code, count }))
       .sort((a, b) => b.count - a.count);
-    return { rows, note: type === 'college_collection' ? 'Ranking by total payment amount.' : 'Ranking by student count.' };
+    return { rows, note: 'Ranking by student count.' };
   }
 
-  if (type === 'date' || type === 'date_collection') {
-    const select = type === 'date_collection' ? `, ${PAYMENT_AMOUNT_COL} AS amount` : '';
+  if (type === 'date') {
     const [dbRows] = await db.query(
-      `SELECT DATE(created_at) AS regDate, application_no, student_name, mobile ${select} FROM student_master WHERE ${where} ORDER BY created_at ASC`,
+      `SELECT DATE(created_at) AS regDate, application_no, student_name, mobile FROM student_master WHERE ${where} ORDER BY created_at ASC`,
       params
     );
     const rows = dbRows.map(r => ({
       label: formatDateLabel(r.regDate),
-      count: type === 'date_collection' ? Number(r.amount || 0) : 1,
+      count: 1,
       applicationNo: r.application_no || '—',
       studentName: r.student_name || '—',
       contact: r.mobile || '—'
@@ -136,7 +131,7 @@ exports.fetchReportData = async (type, filters, insCodeFilter = null) => {
     case 'gender': groupExpr = "COALESCE(NULLIF(TRIM(gender), ''), 'Not specified')"; break;
     case 'community': groupExpr = "COALESCE(NULLIF(TRIM(community), ''), 'Not specified')"; break;
     case 'admission_type': groupExpr = "COALESCE(NULLIF(TRIM(admission_type), ''), 'Not specified')"; break;
-    case 'district': groupExpr = "COALESCE(NULLIF(TRIM(last_institution_district), ''), 'Not specified')"; break;
+    case 'district': groupExpr = "COALESCE(NULLIF(TRIM(civic_native), ''), 'Not specified')"; break;
     case 'hostel': groupExpr = 'hostel_choice'; break;
     default: groupExpr = "COALESCE(NULLIF(TRIM(gender), ''), 'Not specified')";
   }
@@ -163,7 +158,7 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
   if (dateFrom) { whereParts.push('DATE(created_at) >= ?'); sqlParams.push(dateFrom); }
   if (dateTo) { whereParts.push('DATE(created_at) <= ?'); sqlParams.push(dateTo); }
   if (gender) { whereParts.push('gender = ?'); sqlParams.push(gender); }
-  if (district) { whereParts.push('last_institution_district = ?'); sqlParams.push(district); }
+  if (district) { whereParts.push('civic_native = ?'); sqlParams.push(district); }
   if (hostel) { whereParts.push('hostel_choice = ?'); sqlParams.push(hostel === 'Yes' ? 'yes' : 'no'); }
   if (appType) { whereParts.push('admission_type = ?'); sqlParams.push(appType); }
   
@@ -185,7 +180,7 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
   // Table Data (Paginated)
   const offset = (Number(page) - 1) * Number(limit);
   const [rows] = await db.query(
-    `SELECT id, application_no, admission_type, student_name, gender, college_choices, last_institution_district, hostel_choice, application_status, mobile, created_at, payment_amount, payment_order_id
+    `SELECT id, application_no, admission_type, student_name, gender, college_choices, civic_native, hostel_choice, application_status, mobile, created_at, payment_amount, payment_order_id
      FROM student_master WHERE ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
     [...sqlParams, Number(limit), offset]
   );
@@ -205,7 +200,7 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
       appType: r.admission_type || '—',
       studentName: r.student_name || '—',
       gender: r.gender || '—',
-      district: r.last_institution_district || '—',
+      district: r.civic_native || '—',
       hostel: normalizeHostelLabel(r.hostel_choice),
       status: r.application_status || '—',
       mobile: r.mobile || '—',
@@ -218,7 +213,7 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
 
   // Aggregated Data for Charts
   const [genderData] = await db.query(`SELECT gender as label, COUNT(*) as count FROM student_master WHERE ${whereClause} GROUP BY label`, sqlParams);
-  const [districtRaw] = await db.query(`SELECT last_institution_district as label, COUNT(*) as count FROM student_master WHERE ${whereClause} GROUP BY label ORDER BY count DESC`, sqlParams);
+  const [districtRaw] = await db.query(`SELECT civic_native as label, COUNT(*) as count FROM student_master WHERE ${whereClause} GROUP BY label ORDER BY count DESC`, sqlParams);
   const [hostelRaw] = await db.query(`SELECT hostel_choice as label, COUNT(*) as count FROM student_master WHERE ${whereClause} GROUP BY label`, sqlParams);
   
   const hostelMap = new Map();
@@ -232,7 +227,32 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
       gender: genderData.map(r => ({ label: r.label || 'Not specified', count: r.count })),
       hostel: [...hostelMap.entries()].map(([label, count]) => ({ label, count })),
       district: limitToTopN(districtRaw.map(r => ({ label: r.label || 'Not specified', count: r.count })), 10),
-      college: [], // Simplified to empty for now as it requires complex JSON parsing in SQL or heavy JS processing
+      // College Aggregation (First choice distribution)
+      college: await (async () => {
+        const [students] = await db.query(`SELECT college_choices FROM student_master WHERE ${whereClause}`, sqlParams);
+        const codeMap = new Map();
+        for (const s of students) {
+          if (!s.college_choices) continue;
+          try {
+            const choices = JSON.parse(s.college_choices);
+            if (Array.isArray(choices) && choices.length > 0) {
+              const first = String(choices[0]).trim();
+              if (first) codeMap.set(first, (codeMap.get(first) || 0) + 1);
+            }
+          } catch (e) {}
+        }
+        const codes = [...codeMap.keys()];
+        if (codes.length === 0) return [];
+        const [insts] = await db.query('SELECT ins_code, ins_name FROM institution_master WHERE ins_code IN (?)', [codes]);
+        const nameMap = new Map(insts.map(i => [i.ins_code, i.ins_name]));
+        const collegeList = [...codeMap.entries()]
+          .map(([code, count]) => ({ 
+            label: nameMap.has(code) ? `${nameMap.get(code)} (${code})` : code, 
+            count 
+          }))
+          .sort((a, b) => b.count - a.count);
+        return limitToTopN(collegeList, 10);
+      })(),
       monthlyTrend: trendData
     }
   };
@@ -242,18 +262,16 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
 exports.buildReportXlsxBuffer = (rows, type, filters, note, fileSlug, scopeLabel = null) => {
   const typeLabel = exports.TYPE_LABELS[type] || type;
   let sheetRows;
-  if (type === 'date' || type === 'date_collection') {
+  if (type === 'date') {
     sheetRows = rows.map((r, idx) => ({
       'Sl.No': idx + 1,
       Date: r.label,
       'Application Number': r.applicationNo,
       'Student Name': r.studentName,
-      'Contact Number': r.contact,
-      ...(type === 'date_collection' ? { 'Collection Amount': r.count } : {})
+      'Contact Number': r.contact
     }));
   } else {
-    const valCol = type === 'college_collection' ? 'Collection Amount' : 'Count';
-    sheetRows = rows.map(r => ({ [typeLabel]: r.label, [valCol]: r.count }));
+    sheetRows = rows.map(r => ({ [typeLabel]: r.label, Count: r.count }));
   }
   const ws = XLSX.utils.json_to_sheet(sheetRows);
   const wb = XLSX.utils.book_new();
