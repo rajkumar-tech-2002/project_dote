@@ -26,11 +26,12 @@ const steps = [
 const fieldLabels = {
   fullName: 'Full Name', dob: 'Date of Birth', age: 'Age', gender: 'Gender', aadhaar: 'Aadhaar Number',
   religion: 'Religion', community: 'Community', caste: 'Caste', admissionType: 'Admission Type',
-  citizenship: 'Citizenship', nativity: 'Nativity', civicNative: 'Civic Native',
+  citizenship: 'Citizenship', nativity: 'Nativity', civicNative: 'District', motherTongue: 'Mother Tongue',
   mobile: 'Mobile Number', email: 'Email Address', commAddress: 'Communication Address',
   fatherName: "Father's Name", motherName: "Mother's Name", parentOccupation: 'Parent Occupation',
   annualIncome: 'Annual Income', qualifyingBoard: 'Qualifying Board', registerNumber: 'Register Number', emisNumber: 'EMIS Number',
-  lastInstitute: 'Last Institute Name', hscRegisterNo: 'HSC Register Number',
+  lastInstitute: 'Last Institution Name', lastInstituteDistrict: 'Institution District', lastInstituteState: 'Institution State',
+  hscRegisterNo: 'HSC Register Number',
   sslcRegisterNo: 'SSLC Register Number', sslcMarksheetNo: 'SSLC Marksheet Number',
   mediumOfInstruction: 'Medium of Instruction', civicSchoolType: 'Civic School Type',
   photoPath: 'Passport Photo', tcPath: 'Transfer Certificate', marksheetPath: 'Qualifying Marksheet',
@@ -39,10 +40,10 @@ const fieldLabels = {
 };
 
 const stepRequiredFields = {
-  1: ['fullName', 'dob', 'gender', 'aadhaar', 'religion', 'community', 'caste'],
+  1: ['fullName', 'dob', 'gender', 'aadhaar', 'religion', 'community', 'caste', 'motherTongue', 'citizenship', 'nativity', 'civicNative'],
   2: ['mobile', 'email', 'commAddress'],
   3: ['fatherName', 'motherName', 'parentOccupation', 'annualIncome'],
-  4: ['mediumOfInstruction', 'civicSchoolType', 'qualifyingBoard', 'registerNumber', 'emisNumber', 'lastInstitute'],
+  4: ['mediumOfInstruction', 'civicSchoolType', 'qualifyingBoard', 'registerNumber', 'emisNumber', 'lastInstitute', 'lastInstituteDistrict', 'lastInstituteState'],
   5: ['qualifyingType'],
   6: [], // Optional booleans
   7: [], // At least 1 pref checked in validator
@@ -1774,7 +1775,7 @@ const PersonalDetails = ({ data, errors, onChange, master, disabled, application
       )}
     </FormField>
 
-    <FormField label="Mother Tongue" disabled={disabled} layout="horizontal">
+    <FormField label="Mother Tongue" required error={errors.motherTongue} disabled={disabled} layout="horizontal">
       <select name="motherTongue" className="bg-slate-50/50" value={data.motherTongue} onChange={onChange} disabled={disabled}>
         <option value="">Select Language</option>
         {(master?.motherTongue || ['Tamil', 'English', 'Telugu', 'Kannada', 'Malayalam', 'Hindi', 'Others']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
@@ -1785,7 +1786,7 @@ const PersonalDetails = ({ data, errors, onChange, master, disabled, application
       <input type="text" name="aadhaar" value={data.aadhaar} onChange={onChange} maxLength={12} placeholder="XXXX XXXX XXXX" disabled={disabled} />
     </FormField>
 
-    <FormField label="Citizenship" error={errors.citizenship} disabled={disabled} layout="horizontal">
+    <FormField label="Citizenship" required error={errors.citizenship} disabled={disabled} layout="horizontal">
       <select name="citizenship" value={data.citizenship} onChange={onChange} disabled={disabled}>
         <option value="">Select Citizenship</option>
         <option value="Indian">Indian</option>
@@ -1793,7 +1794,7 @@ const PersonalDetails = ({ data, errors, onChange, master, disabled, application
       </select>
     </FormField>
 
-    <FormField label="Nativity" error={errors.nativity} disabled={disabled} layout="horizontal">
+    <FormField label="Nativity" required error={errors.nativity} disabled={disabled} layout="horizontal">
       <select name="nativity" value={data.nativity} onChange={onChange} disabled={disabled}>
         <option value="">Select Nativity</option>
         <option value="Tamil Nadu">Tamil Nadu</option>
@@ -1801,7 +1802,7 @@ const PersonalDetails = ({ data, errors, onChange, master, disabled, application
       </select>
     </FormField>
 
-    <FormField label="District" error={errors.civicNative} disabled={disabled} layout="horizontal">
+    <FormField label="District" required error={errors.civicNative} disabled={disabled} layout="horizontal">
       <select name="civicNative" value={data.civicNative} onChange={onChange} disabled={disabled}>
         <option value="">Select District</option>
         <option value="Ariyalur">Ariyalur</option>
@@ -1968,7 +1969,7 @@ const AcademicDetails = ({ data, errors, onChange, onDistrictChange, onEduHistDi
         <input type="text" name="emisNumber" value={data.emisNumber} onChange={onChange} placeholder="10/12 digit No" required disabled={disabled} />
       </FormField>
 
-      <FormField label="Institution District" disabled={disabled} layout="horizontal">
+      <FormField label="Institution District" required error={errors.lastInstituteDistrict} disabled={disabled} layout="horizontal">
         <select name="lastInstituteDistrict" value={data.lastInstituteDistrict} onChange={e => onDistrictChange('lastInstituteDistrict', e.target.value, 'lastInstituteState')} disabled={disabled}>
           <option value="">Select District</option>
           {master?.districts?.map(d => {
@@ -1978,7 +1979,7 @@ const AcademicDetails = ({ data, errors, onChange, onDistrictChange, onEduHistDi
         </select>
       </FormField>
 
-      <FormField label="Institution State" disabled={disabled} layout="horizontal">
+      <FormField label="Institution State" required error={errors.lastInstituteState} disabled={disabled} layout="horizontal">
         <input type="text" name="lastInstituteState" value={data.lastInstituteState} placeholder="Auto-filled" readOnly disabled={disabled} className="bg-slate-50 font-bold" />
       </FormField>
     </div>
