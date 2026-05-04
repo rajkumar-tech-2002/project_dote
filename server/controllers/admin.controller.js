@@ -125,10 +125,17 @@ const getAllColleges = async (req, res) => {
 
 const addCollege = async (req, res) => {
   try {
-    const { ins_code, ins_name } = req.body;
-    if (!ins_code || !ins_name) {
-      return res.status(400).json({ message: 'Institution Code and Name are required' });
+    const { 
+      ins_code, ins_name, ins_type, ins_type_id, 
+      ins_male_hostel, ins_female_hostel, ins_category,
+      ins_status, ins_district, ins_city, ins_state, 
+      ins_country, ins_pincode 
+    } = req.body;
+
+    if (!ins_code || !ins_name || !ins_type || !ins_type_id || !ins_category || !ins_district || !ins_city || !ins_pincode) {
+      return res.status(400).json({ message: 'All mandatory fields must be filled' });
     }
+
     const insertId = await Institution.create(req.body);
     res.status(201).json({ success: true, message: 'College added successfully', id: insertId });
   } catch (err) {

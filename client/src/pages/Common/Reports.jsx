@@ -282,16 +282,12 @@ const Reports = ({ role }) => {
         {/* --- Header Section --- */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-1">
-            <div className={`flex items-center gap-2 ${isAdmin ? 'text-blue-600' : 'text-emerald-600'}`}>
-              <BarChart3 size={20} strokeWidth={2.5} />
-              <span className="text-[10px] font-black uppercase tracking-[0.3em]">Centralized Intelligence</span>
-            </div>
-            <h1 className="text-4xl font-black text-slate-900 tracking-tight">Unified Admission Report</h1>
-            <p className="text-slate-500 text-sm font-medium max-w-2xl">
+            <h1 className="text-3xl font-bold text-slate-900">Admission Report</h1>
+            <p className="text-slate-500 max-w-2xl">
               Real-time analytics and detailed records. Use filters to narrow down the dataset.
             </p>
           </div>
-          
+
           <div className="flex items-center gap-3">
             <button
               onClick={() => loadUnifiedData(filters)}

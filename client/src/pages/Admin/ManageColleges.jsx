@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react';
 import MainLayout from '../../components/layout/MainLayout';
 import DataTable from '../../components/DataTable';
 import FormField from '../../components/Common/FormField';
-import { 
+import {
   Building, Plus, Eye, Edit, Trash2, Download,
-  MapPin, Globe, X, Phone, Smartphone, AlertTriangle 
+  MapPin, Globe, X, Phone, Smartphone, AlertTriangle
 } from 'lucide-react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
@@ -16,7 +16,10 @@ const initialFormData = {
   ins_name: '',
   ins_type: '',
   ins_type_id: '',
-  ins_status: 'A',
+  ins_male_hostel: 'No',
+  ins_female_hostel: 'No',
+  ins_category: 'Co-education',
+  ins_status: '1',
   ins_city: '',
   ins_district: '',
   ins_state: 'Tamil Nadu',
@@ -88,7 +91,7 @@ const ManageColleges = () => {
         </div>
         <div className="flex justify-end gap-2">
           <button onClick={closeToast} className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:bg-slate-50 rounded-lg transition-colors">Cancel</button>
-          <button 
+          <button
             onClick={async () => {
               closeToast();
               setLoading(true);
@@ -103,7 +106,7 @@ const ManageColleges = () => {
               } finally {
                 setLoading(false);
               }
-            }} 
+            }}
             className="px-4 py-1.5 text-[10px] font-black uppercase tracking-widest bg-rose-500 text-white rounded-lg hover:bg-rose-600 shadow-md shadow-rose-100 transition-all"
           >
             Confirm Delete
@@ -115,7 +118,7 @@ const ManageColleges = () => {
 
   const handleBulkDelete = () => {
     if (!selectedColleges.length) return;
-    
+
     toast(({ closeToast }) => (
       <div className="flex flex-col gap-3 p-1">
         <div className="flex items-center gap-2.5 text-slate-800">
@@ -129,7 +132,7 @@ const ManageColleges = () => {
         </div>
         <div className="flex justify-end gap-2">
           <button onClick={closeToast} className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400 hover:bg-slate-50 rounded-lg transition-colors">Cancel</button>
-          <button 
+          <button
             onClick={async () => {
               closeToast();
               setLoading(true);
@@ -146,7 +149,7 @@ const ManageColleges = () => {
               } finally {
                 setLoading(false);
               }
-            }} 
+            }}
             className="px-4 py-1.5 text-[10px] font-black uppercase tracking-widest bg-rose-500 text-white rounded-lg hover:bg-rose-600 shadow-md shadow-rose-100 transition-all"
           >
             Delete All
@@ -216,10 +219,10 @@ const ManageColleges = () => {
             </div>
           )}
           {row.ins_email_id_office && (
-             <div className="flex items-center gap-1.5 text-slate-400 mt-0.5">
-               <Globe size={12} className="opacity-0" /> {/* Spacer */}
-               <span className="text-[10px] truncate max-w-[150px] font-medium">{row.ins_email_id_office}</span>
-             </div>
+            <div className="flex items-center gap-1.5 text-slate-400 mt-0.5">
+              <Globe size={12} className="opacity-0" /> {/* Spacer */}
+              <span className="text-[10px] truncate max-w-[150px] font-medium">{row.ins_email_id_office}</span>
+            </div>
           )}
         </div>
       )
@@ -237,16 +240,16 @@ const ManageColleges = () => {
           >
             <Eye size={18} />
           </button>
-          <button 
+          <button
             onClick={() => handleEdit(college)}
-            className="p-2 text-slate-400 hover:text-blue-600 hover:bg-white rounded-lg transition-all hover:shadow-sm" 
+            className="p-2 text-slate-400 hover:text-blue-600 hover:bg-white rounded-lg transition-all hover:shadow-sm"
             title="Edit"
           >
             <Edit size={18} />
           </button>
-          <button 
+          <button
             onClick={() => handleDelete(college.ins_code)}
-            className="p-2 text-slate-400 hover:text-rose-500 hover:bg-white rounded-lg transition-all hover:shadow-sm border border-transparent hover:border-rose-100" 
+            className="p-2 text-slate-400 hover:text-rose-500 hover:bg-white rounded-lg transition-all hover:shadow-sm border border-transparent hover:border-rose-100"
             title="Delete"
           >
             <Trash2 size={18} />
@@ -271,8 +274,35 @@ const ManageColleges = () => {
 
   const validate = () => {
     const newErrors = {};
-    if (!formData.ins_code) newErrors.ins_code = 'Institution Code is required';
-    if (!formData.ins_name) newErrors.ins_name = 'Institution Name is required';
+    const requiredFields = [
+      'ins_code', 'ins_name', 'ins_type', 'ins_type_id', 
+      'ins_male_hostel', 'ins_female_hostel', 'ins_category',
+      'ins_status', 'ins_district', 'ins_city', 'ins_state', 
+      'ins_country', 'ins_pincode'
+    ];
+
+    requiredFields.forEach(field => {
+      if (!formData[field] || String(formData[field]).trim() === '') {
+        newErrors[field] = `${field.replace('ins_', '').replace(/_/g, ' ')} is required`;
+      }
+    });
+
+    if (formData.ins_pincode && !/^\d+$/.test(formData.ins_pincode)) {
+      newErrors.ins_pincode = 'Pincode must be numeric';
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (formData.ins_email_id_office && !emailRegex.test(formData.ins_email_id_office)) {
+      newErrors.ins_email_id_office = 'Invalid email format';
+    }
+    if (formData.ins_email_id_principal && !emailRegex.test(formData.ins_email_id_principal)) {
+      newErrors.ins_email_id_principal = 'Invalid email format';
+    }
+
+    if (formData.ins_phone_number && !/^\d+[\d-]*$/.test(formData.ins_phone_number)) {
+      newErrors.ins_phone_number = 'Phone number must be numeric';
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -280,7 +310,7 @@ const ManageColleges = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) return;
-    
+
     setLoading(true);
     try {
       if (isEditMode) {
@@ -317,7 +347,7 @@ const ManageColleges = () => {
       ins_name: college.ins_name || '',
       ins_type: college.ins_type || '',
       ins_type_id: college.ins_type_id || '',
-      ins_status: college.ins_status || 'A',
+      ins_status: college.ins_status || '1',
       ins_city: college.ins_city || '',
       ins_district: college.ins_district || '',
       ins_state: college.ins_state || 'Tamil Nadu',
@@ -372,7 +402,7 @@ const ManageColleges = () => {
 
         {/* Colleges Table */}
         <div className="bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-sm">
-          <DataTable 
+          <DataTable
             rowKey="ins_code"
             columns={columns}
             data={colleges}
@@ -381,7 +411,7 @@ const ManageColleges = () => {
             onRowClick={(college) => { setSelectedCollege(college); setShowViewModal(true); }}
             onSelectionChange={setSelectedColleges}
             bulkActions={
-              <button 
+              <button
                 onClick={handleBulkDelete}
                 className="px-4 py-2 bg-rose-500 text-white rounded-xl text-xs font-bold hover:bg-rose-600 transition-colors flex items-center gap-2"
               >
@@ -424,26 +454,45 @@ const ManageColleges = () => {
                 <SectionHeader title="Basic Information" />
                 <div className="grid md:grid-cols-2 gap-x-8 gap-y-6 mb-8">
                   <FormField label="Institution Code" required error={errors.ins_code}>
-                    <input 
-                      type="text" 
-                      name="ins_code" 
-                      value={formData.ins_code} 
-                      onChange={handleInputChange} 
-                      placeholder="e.g. GCT001" 
-                      className={`input-field ${isEditMode ? 'bg-slate-50 cursor-not-allowed opacity-70' : ''}`} 
+                    <input
+                      type="text"
+                      name="ins_code"
+                      value={formData.ins_code}
+                      onChange={handleInputChange}
+                      placeholder="e.g. GCT001"
+                      className={`input-field ${isEditMode ? 'bg-slate-50 cursor-not-allowed opacity-70' : ''}`}
                       disabled={isEditMode}
                     />
                   </FormField>
                   <FormField label="Institution Name" required error={errors.ins_name}>
                     <input type="text" name="ins_name" value={formData.ins_name} onChange={handleInputChange} placeholder="e.g. Government College of Technology" className="input-field" />
                   </FormField>
-                  <FormField label="Institution Type">
+                  <FormField label="Institution Type" required error={errors.ins_type}>
                     <input type="text" name="ins_type" value={formData.ins_type} onChange={handleInputChange} placeholder="e.g. Polytechnic / Engineering" className="input-field" />
                   </FormField>
-                  <FormField label="Institution Type ID">
+                  <FormField label="Institution Type ID" required error={errors.ins_type_id}>
                     <input type="number" name="ins_type_id" value={formData.ins_type_id} onChange={handleInputChange} placeholder="e.g. 1" className="input-field" />
                   </FormField>
-                  <FormField label="Current Status">
+                  <FormField label="Institution Category" required error={errors.ins_category}>
+                    <select name="ins_category" value={formData.ins_category} onChange={handleInputChange} className="input-field">
+                      <option value="Men">Men</option>
+                      <option value="Women">Women</option>
+                      <option value="Co-education">Co-education</option>
+                    </select>
+                  </FormField>
+                  <FormField label="Male Hostel" required error={errors.ins_male_hostel}>
+                    <select name="ins_male_hostel" value={formData.ins_male_hostel} onChange={handleInputChange} className="input-field">
+                      <option value="Yes">Yes</option>
+                      <option value="No">No</option>
+                    </select>
+                  </FormField>
+                  <FormField label="Female Hostel" required error={errors.ins_female_hostel}>
+                    <select name="ins_female_hostel" value={formData.ins_female_hostel} onChange={handleInputChange} className="input-field">
+                      <option value="Yes">Yes</option>
+                      <option value="No">No</option>
+                    </select>
+                  </FormField>
+                  <FormField label="Current Status" required error={errors.ins_status}>
                     <select name="ins_status" value={formData.ins_status} onChange={handleInputChange} className="input-field">
                       <option value="1">Active</option>
                       <option value="0">Inactive</option>
@@ -453,19 +502,19 @@ const ManageColleges = () => {
 
                 <SectionHeader title="Location Details" />
                 <div className="grid md:grid-cols-2 gap-x-8 gap-y-6 mb-8">
-                  <FormField label="District">
+                  <FormField label="District" required error={errors.ins_district}>
                     <input type="text" name="ins_district" value={formData.ins_district} onChange={handleInputChange} placeholder="e.g. Coimbatore" className="input-field" />
                   </FormField>
-                  <FormField label="City">
+                  <FormField label="City" required error={errors.ins_city}>
                     <input type="text" name="ins_city" value={formData.ins_city} onChange={handleInputChange} placeholder="e.g. Coimbatore" className="input-field" />
                   </FormField>
-                  <FormField label="State">
+                  <FormField label="State" required error={errors.ins_state}>
                     <input type="text" name="ins_state" value={formData.ins_state} onChange={handleInputChange} placeholder="e.g. Tamil Nadu" className="input-field" />
                   </FormField>
-                  <FormField label="Country">
+                  <FormField label="Country" required error={errors.ins_country}>
                     <input type="text" name="ins_country" value={formData.ins_country} onChange={handleInputChange} placeholder="e.g. India" className="input-field" />
                   </FormField>
-                  <FormField label="Pincode">
+                  <FormField label="Pincode" required error={errors.ins_pincode}>
                     <input type="text" name="ins_pincode" value={formData.ins_pincode} onChange={handleInputChange} placeholder="e.g. 641013" maxLength={6} className="input-field" />
                   </FormField>
                   <div className="md:col-span-2">
@@ -510,8 +559,8 @@ const ManageColleges = () => {
                   Cancel
                 </button>
                 <button type="submit" onClick={handleSubmit} disabled={loading} className="btn-primary px-8 py-2.5 flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
-                   {isEditMode ? <Edit size={18} /> : <Plus size={18} />} 
-                   {loading ? (isEditMode ? 'Updating...' : 'Adding...') : (isEditMode ? 'Update Institution' : 'Create College Entry')}
+                  {isEditMode ? <Edit size={18} /> : <Plus size={18} />}
+                  {loading ? (isEditMode ? 'Updating...' : 'Adding...') : (isEditMode ? 'Update Institution' : 'Create College Entry')}
                 </button>
               </div>
             </motion.div>
@@ -540,7 +589,10 @@ const ManageColleges = () => {
                     <DetailRow label="Institution Code" value={selectedCollege.ins_code} />
                     <DetailRow label="Institution Type" value={selectedCollege.ins_type} />
                     <DetailRow label="Type ID" value={selectedCollege.ins_type_id} />
-                    <DetailRow label="Status" value={selectedCollege.ins_status === 'A' ? 'Active' : 'Inactive'} />
+                    <DetailRow label="Category" value={selectedCollege.ins_category} />
+                    <DetailRow label="Male Hostel" value={selectedCollege.ins_male_hostel} />
+                    <DetailRow label="Female Hostel" value={selectedCollege.ins_female_hostel} />
+                    <DetailRow label="Status" value={selectedCollege.ins_status === '1' ? 'Active' : 'Inactive'} />
                   </div>
                 </div>
                 <div>
