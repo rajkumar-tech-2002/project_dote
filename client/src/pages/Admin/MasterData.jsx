@@ -163,8 +163,22 @@ const MasterData = () => {
     { id: 'districts', title: 'Districts', icon: <MapPin size={18} />, count: districts.length },
     { id: 'communities', title: 'Communities', icon: <Layers size={18} />, count: communities.length },
     { id: 'religions', title: 'Religions', icon: <AlertCircle size={18} />, count: religions.length },
-    { id: 'fees', title: 'Fees master', icon: <IndianRupee size={18} />, count: fees.length },
+    { 
+      id: 'fees_group', 
+      title: 'Fees master', 
+      icon: <IndianRupee size={18} />, 
+      count: fees.length,
+      children: [
+        { id: 'fees', title: 'Application fees' }
+      ]
+    },
   ];
+
+  const [expandedGroups, setExpandedGroups] = useState(['fees_group']);
+
+  const toggleGroup = (id) => {
+    setExpandedGroups(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
 
   const currentData = useMemo(() => {
     switch (activeTab) {
@@ -239,28 +253,67 @@ const MasterData = () => {
 
         <div className="flex flex-col lg:flex-row gap-8">
           {/* Sidebar Tabs */}
-          <div className="w-full lg:w-72 space-y-3">
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setActiveTab(cat.id)}
-                className={`w-full flex items-center justify-between p-4 rounded-2xl transition-all duration-200 ${
-                  activeTab === cat.id 
-                  ? 'bg-blue-600 text-white shadow-xl shadow-blue-200 scale-[1.02]' 
-                  : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'
-                }`}
-              >
-                <div className="flex items-center gap-4">
-                  <div className={`p-2 rounded-xl ${activeTab === cat.id ? 'bg-white/20' : 'bg-slate-50 text-slate-400'}`}>
-                    {cat.icon}
-                  </div>
-                  <span className="font-bold tracking-tight">{cat.title}</span>
+          <div className="w-full lg:w-72 space-y-4">
+            {categories.map((cat) => {
+              const hasChildren = cat.children && cat.children.length > 0;
+              const isChildActive = hasChildren && cat.children.some(c => c.id === activeTab);
+              const isActive = activeTab === cat.id || isChildActive;
+              const isExpanded = expandedGroups.includes(cat.id);
+
+              return (
+                <div key={cat.id} className="space-y-2">
+                  <button
+                    onClick={() => hasChildren ? toggleGroup(cat.id) : setActiveTab(cat.id)}
+                    className={`w-full flex items-center justify-between p-4 rounded-2xl transition-all duration-200 ${
+                      isActive 
+                      ? 'bg-blue-600 text-white shadow-xl shadow-blue-200 scale-[1.02]' 
+                      : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-100'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className={`p-2 rounded-xl ${isActive ? 'bg-white/20' : 'bg-slate-50 text-slate-400'}`}>
+                        {cat.icon}
+                      </div>
+                      <span className="font-bold tracking-tight">{cat.title}</span>
+                    </div>
+                    {hasChildren ? (
+                      <div className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}>
+                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                      </div>
+                    ) : (
+                      <div className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${isActive ? 'bg-white/30' : 'bg-slate-100 text-slate-400'}`}>
+                        {cat.count}
+                      </div>
+                    )}
+                  </button>
+
+                  {hasChildren && isExpanded && (
+                    <motion.div 
+                      initial={{ opacity: 0, x: -10 }} 
+                      animate={{ opacity: 1, x: 0 }}
+                      className="ml-8 border-l-2 border-blue-100 pl-4 space-y-2 py-1"
+                    >
+                      {cat.children.map(child => (
+                        <button
+                          key={child.id}
+                          onClick={() => setActiveTab(child.id)}
+                          className={`w-full text-left py-2 px-4 rounded-xl transition-all text-sm font-bold relative group ${
+                            activeTab === child.id 
+                            ? 'text-blue-600 bg-blue-50' 
+                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                          }`}
+                        >
+                          {activeTab === child.id && (
+                            <motion.div layoutId="activeSub" className="absolute left-[-18px] top-1/2 -translate-y-1/2 w-1.5 h-1.5 bg-blue-600 rounded-full" />
+                          )}
+                          {child.title}
+                        </button>
+                      ))}
+                    </motion.div>
+                  )}
                 </div>
-                <div className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${activeTab === cat.id ? 'bg-white/30' : 'bg-slate-100 text-slate-400'}`}>
-                  {cat.count}
-                </div>
-              </button>
-            ))}
+              );
+            })}
             
             <div className="mt-8 p-6 bg-blue-50/50 rounded-3xl border border-blue-100/50 hidden lg:block">
               <div className="flex items-center gap-3 text-blue-600 mb-3">
