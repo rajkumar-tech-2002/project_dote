@@ -43,12 +43,25 @@ const ManageColleges = () => {
   const [formData, setFormData] = useState({ ...initialFormData });
   const [loading, setLoading] = useState(false);
   const [colleges, setColleges] = useState([]);
+  const [districts, setDistricts] = useState([]);
   const [selectedColleges, setSelectedColleges] = useState([]);
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
     fetchColleges();
+    fetchMasterData();
   }, []);
+
+  const fetchMasterData = async () => {
+    try {
+      const response = await axios.get('/api/admin/master-data', { withCredentials: true });
+      if (response.data.success) {
+        setDistricts(response.data.districts || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch master data:', err);
+    }
+  };
 
   const fetchColleges = async () => {
     setLoading(true);
@@ -261,8 +274,20 @@ const ManageColleges = () => {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    
+    if (name === 'ins_district') {
+      const selectedDist = districts.find(d => d.district_name === value);
+      setFormData(prev => ({ 
+        ...prev, 
+        ins_district: value,
+        ins_state: selectedDist ? selectedDist.state_name : prev.ins_state
+      }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: value }));
+    }
+    
     if (errors[name]) setErrors(p => ({ ...p, [name]: null }));
+    if (name === 'ins_district' && errors.ins_state) setErrors(p => ({ ...p, ins_state: null }));
   };
 
   const handleCloseModal = () => {
@@ -503,13 +528,33 @@ const ManageColleges = () => {
                 <SectionHeader title="Location Details" />
                 <div className="grid md:grid-cols-2 gap-x-8 gap-y-6 mb-8">
                   <FormField label="District" required error={errors.ins_district}>
-                    <input type="text" name="ins_district" value={formData.ins_district} onChange={handleInputChange} placeholder="e.g. Coimbatore" className="input-field" />
+                    <select 
+                      name="ins_district" 
+                      value={formData.ins_district} 
+                      onChange={handleInputChange} 
+                      className="input-field"
+                    >
+                      <option value="">Select District</option>
+                      {districts.map((dist) => (
+                        <option key={dist.id} value={dist.district_name}>
+                          {dist.district_name}
+                        </option>
+                      ))}
+                    </select>
                   </FormField>
                   <FormField label="City" required error={errors.ins_city}>
                     <input type="text" name="ins_city" value={formData.ins_city} onChange={handleInputChange} placeholder="e.g. Coimbatore" className="input-field" />
                   </FormField>
                   <FormField label="State" required error={errors.ins_state}>
-                    <input type="text" name="ins_state" value={formData.ins_state} onChange={handleInputChange} placeholder="e.g. Tamil Nadu" className="input-field" />
+                    <input 
+                      type="text" 
+                      name="ins_state" 
+                      value={formData.ins_state} 
+                      onChange={handleInputChange} 
+                      placeholder="e.g. Tamil Nadu" 
+                      className="input-field bg-slate-50 cursor-not-allowed" 
+                      readOnly
+                    />
                   </FormField>
                   <FormField label="Country" required error={errors.ins_country}>
                     <input type="text" name="ins_country" value={formData.ins_country} onChange={handleInputChange} placeholder="e.g. India" className="input-field" />
