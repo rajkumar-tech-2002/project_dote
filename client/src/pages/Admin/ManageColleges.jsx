@@ -403,12 +403,12 @@ const ManageColleges = () => {
             <h1 className="text-3xl font-bold text-slate-900">Manage Colleges</h1>
             <p className="text-slate-500">{colleges.length} active institutions in the system</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleOpenAddCollege}
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold shadow-sm hover:bg-blue-700 disabled:opacity-60"
+              className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold shadow-sm hover:bg-blue-700 disabled:opacity-60"
             >
               <Plus size={16} />
               Add college
@@ -417,7 +417,7 @@ const ManageColleges = () => {
               type="button"
               onClick={handleExportExcel}
               disabled={loading || !colleges.length}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold shadow-sm hover:bg-blue-700 disabled:opacity-60"
+              className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold shadow-sm hover:bg-blue-700 disabled:opacity-60"
             >
               <Download size={16} />
               Export Excel
@@ -629,7 +629,7 @@ const ManageColleges = () => {
               <div className="overflow-y-auto max-h-[calc(85vh-90px)] px-8 py-6 space-y-8">
                 <div>
                   <SectionHeader title="Basic Information" />
-                  <div className="grid grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <DetailRow label="Institution Name" value={selectedCollege.ins_name} />
                     <DetailRow label="Institution Code" value={selectedCollege.ins_code} />
                     <DetailRow label="Institution Type" value={selectedCollege.ins_type} />
@@ -642,7 +642,7 @@ const ManageColleges = () => {
                 </div>
                 <div>
                   <SectionHeader title="Location Details" />
-                  <div className="grid grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <DetailRow label="Address" value={selectedCollege.ins_address} fullWidth />
                     <DetailRow label="City" value={selectedCollege.ins_city} />
                     <DetailRow label="District" value={selectedCollege.ins_district} />
@@ -653,7 +653,7 @@ const ManageColleges = () => {
                 </div>
                 <div>
                   <SectionHeader title="Contact Information" />
-                  <div className="grid grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <DetailRow label="Principal Name" value={selectedCollege.ins_principal} />
                     <DetailRow label="Phone Number" value={selectedCollege.ins_phone_number} />
                     <DetailRow label="Principal WhatsApp" value={selectedCollege.ins_principal_whatsapp_number} />
@@ -662,7 +662,7 @@ const ManageColleges = () => {
                 </div>
                 <div>
                   <SectionHeader title="Digital Information" />
-                  <div className="grid grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <DetailRow label="Office Email" value={selectedCollege.ins_email_id_office} />
                     <DetailRow label="Principal Email" value={selectedCollege.ins_email_id_principal} />
                     <DetailRow label="Website" value={selectedCollege.ins_web_url} isLink />

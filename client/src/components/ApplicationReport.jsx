@@ -65,9 +65,9 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
   return (
     <div className="w-full min-h-screen bg-white text-black font-serif selection:bg-blue-100">
       {/* Action Bar - Hidden when printing */}
-      <div className="print:hidden sticky top-16 z-30 bg-white border-b border-slate-200 px-8 py-4 mb-8 flex justify-between items-center shadow-md no-serif">
-        <div>
-          <h2 className="font-bold text-slate-800">Application Report Review</h2>
+      <div className="print:hidden sticky top-16 z-30 bg-white border-b border-slate-200 px-4 sm:px-8 py-4 mb-4 sm:mb-8 flex flex-col sm:flex-row gap-4 justify-between items-center shadow-md no-serif">
+        <div className="text-center sm:text-left">
+          <h2 className="font-bold text-slate-800 text-lg sm:text-base">Application Report Review</h2>
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Official Format Verification</p>
         </div>
         <div className="flex gap-4">
@@ -82,27 +82,27 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
       </div>
 
       {/* Pages Container */}
-      <div className="max-w-[21cm] mx-auto print:max-w-[21cm] print:m-0 shadow-2xl print:shadow-none">
+      <div className="w-full md:max-w-[21cm] mx-auto print:max-w-[21cm] print:m-0 shadow-2xl print:shadow-none overflow-hidden">
         
         {/* PAGE 1: BASIC DETAILS */}
-        <div className="p-[1.5cm] border border-slate-100 mb-8 page-break bg-white relative">
+        <div className="p-4 sm:p-8 md:p-[1.5cm] border border-slate-100 mb-8 page-break bg-white relative">
           {/* Header */}
-          <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-6">
-            <img src={govtLogo} alt="Govt Logo" className="w-24 h-24 object-contain" />
+          <div className="flex flex-col sm:flex-row items-center justify-between border-b-2 border-black pb-4 mb-6 gap-4">
+            <img src={govtLogo} alt="Govt Logo" className="w-20 h-20 sm:w-24 sm:h-24 object-contain" />
             <div className="text-center flex-1">
-              <h1 className="text-[20px] font-bold uppercase leading-tight">
-                APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br />
+              <h1 className="text-base sm:text-[20px] font-bold uppercase leading-tight">
+                APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br className="hidden sm:block" />
                 POLYTECHNIC COLLEGE 2026
               </h1>
             </div>
-            <div className="w-24"></div> {/* Spacer for symmetry */}
+            <div className="hidden sm:block w-24"></div> {/* Spacer for symmetry */}
           </div>
 
-          <div className="text-right mb-6">
+          <div className="text-center sm:text-right mb-6">
             <p className="font-bold text-sm tracking-tight">APPLICATION NO : {s.application_no || '--'}</p>
           </div>
 
-          <div className="flex gap-4 relative">
+          <div className="flex flex-col-reverse sm:flex-row gap-4 relative">
             {/* Details Table */}
             <div className="flex-1 space-y-2.5">
               <DataRow label="Candidate Name" value={s.student_name} />
@@ -130,7 +130,7 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
             </div>
 
             {/* Photo Box */}
-            <div className="absolute right-0 top-0 w-[3.5cm] h-[4.5cm] border border-black p-0.5 bg-white">
+            <div className="sm:absolute sm:right-0 sm:top-0 w-[3.5cm] h-[4.5cm] border border-black p-0.5 bg-white mx-auto sm:mx-0">
               <div className="w-full h-full border border-dashed border-slate-300 flex items-center justify-center overflow-hidden">
                 {s.photo ? (
                   <img src={s.photo} alt="Photo" className="w-full h-full object-cover" />
@@ -142,8 +142,8 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
           </div>
 
           {/* SPECIAL RESERVATION */}
-          <div className="mt-8">
-            <table className="w-full border-collapse border border-black text-[12px]">
+          <div className="mt-8 overflow-x-auto">
+            <table className="w-full border-collapse border border-black text-[12px] min-w-[600px] sm:min-w-0">
               <thead>
                 <tr>
                   <th colSpan="3" className="border border-black p-1.5 text-left uppercase font-bold bg-white">SPECIAL RESERVATION</th>
@@ -170,21 +170,21 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
         </div>
 
         {/* PAGE 2: TABLES */}
-        <div className="p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
+        <div className="p-4 sm:p-8 md:p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
           {/* Header (Repeated for every page to match official look) */}
-          <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-6">
-            <img src={govtLogo} alt="Govt Logo" className="w-20 h-20 object-contain" />
+          <div className="flex flex-col sm:flex-row items-center justify-between border-b-2 border-black pb-4 mb-6 gap-4">
+            <img src={govtLogo} alt="Govt Logo" className="w-16 h-16 sm:w-20 sm:h-20 object-contain" />
             <div className="text-center flex-1">
-              <h1 className="text-[18px] font-bold uppercase leading-tight">
-                APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br />
+              <h1 className="text-sm sm:text-[18px] font-bold uppercase leading-tight">
+                APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br className="hidden sm:block" />
                 POLYTECHNIC COLLEGE 2026
               </h1>
             </div>
           </div>
 
           {/* CIVIC INFORMATION */}
-          <div className="mt-4">
-            <table className="w-full border-collapse border border-black text-[12px]">
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full border-collapse border border-black text-[12px] min-w-[600px] sm:min-w-0">
               <thead>
                 <tr><th colSpan="3" className="border border-black p-1.5 text-left uppercase font-bold">CIVIC INFORMATION</th></tr>
               </thead>
@@ -204,8 +204,8 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
           </div>
 
           {/* DETAILS OF INSTITUTE LAST STUDIED */}
-          <div className="mt-6">
-            <table className="w-full border-collapse border border-black text-[12px]">
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full border-collapse border border-black text-[12px] min-w-[600px] sm:min-w-0">
               <thead>
                 <tr><th colSpan="2" className="border border-black p-1.5 text-left uppercase font-bold">DETAILS OF INSTITUTE LAST STUDIED</th></tr>
               </thead>
@@ -226,8 +226,8 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
           </div>
 
           {/* STUDY DETAILS */}
-          <div className="mt-6">
-            <table className="w-full border-collapse border border-black text-[12px]">
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full border-collapse border border-black text-[12px] min-w-[600px] sm:min-w-0">
               <thead>
                 <tr><th colSpan="5" className="border border-black p-1.5 text-left uppercase font-bold">STUDY DETAILS</th></tr>
                 <tr className="font-bold">
@@ -253,8 +253,8 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
           </div>
 
           {/* MARKS OBTAINED */}
-          <div className="mt-6">
-            <table className="w-full border-collapse border border-black text-[12px]">
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full border-collapse border border-black text-[12px] min-w-[600px] sm:min-w-0">
               <thead>
                 <tr><th colSpan="3" className="border border-black p-1.5 text-left uppercase font-bold">MARKS OBTAINED IN QUALIFYING EXAMINATION</th></tr>
                 <tr className="font-bold text-center">
@@ -281,8 +281,8 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
           </div>
 
           {/* COLLEGE DETAILS */}
-          <div className="mt-6">
-            <table className="w-full border-collapse border border-black text-[12px]">
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full border-collapse border border-black text-[12px] min-w-[600px] sm:min-w-0">
               <thead>
                 <tr><th colSpan="2" className="border border-black p-1.5 text-left uppercase font-bold">COLLEGE DETAILS</th></tr>
                 <tr className="font-bold uppercase text-[11px]">
@@ -314,26 +314,26 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
         </div>
 
         {/* PAGE 3: ADDL INFO */}
-        <div className="p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
-          <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-10">
-            <img src={govtLogo} alt="Govt Logo" className="w-20 h-20 object-contain" />
+        <div className="p-4 sm:p-8 md:p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
+          <div className="flex flex-col sm:flex-row items-center justify-between border-b-2 border-black pb-4 mb-10 gap-4">
+            <img src={govtLogo} alt="Govt Logo" className="w-16 h-16 sm:w-20 sm:h-20 object-contain" />
             <div className="text-center flex-1">
-              <h1 className="text-[18px] font-bold uppercase leading-tight">
-                APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br />
+              <h1 className="text-sm sm:text-[18px] font-bold uppercase leading-tight">
+                APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br className="hidden sm:block" />
                 POLYTECHNIC COLLEGE 2026
               </h1>
             </div>
           </div>
 
-          <div className="space-y-6 text-[14px]">
-            <div className="flex gap-12">
-              <span className="w-64">Hostel Facility Needed</span>
-              <span className="font-bold shrink-0 pr-4">:</span>
+          <div className="space-y-6 text-[13px] sm:text-[14px]">
+            <div className="flex flex-col sm:flex-row gap-2 sm:gap-12">
+              <span className="w-full sm:w-64">Hostel Facility Needed</span>
+              <span className="hidden sm:block font-bold shrink-0 pr-4">:</span>
               <span className="font-bold uppercase">{s.hostel_choice || 'no'}</span>
             </div>
-            <div className="flex gap-12">
-              <span className="w-64">Women's Only</span>
-              <span className="font-bold shrink-0 pr-4">:</span>
+            <div className="flex flex-col sm:flex-row gap-2 sm:gap-12">
+              <span className="w-full sm:w-64">Women's Only</span>
+              <span className="hidden sm:block font-bold shrink-0 pr-4">:</span>
               <span className="font-bold uppercase">{s.womens_choice || 'no'}</span>
             </div>
           </div>
@@ -343,20 +343,20 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
           </div>
         </div>
         {/* PAGE 5: PAYMENT RECEIPT */}
-        <div className="p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
+        <div className="p-4 sm:p-8 md:p-[1.5cm] border border-slate-100 mb-8 page-break bg-white">
           {/* Header */}
-          <div className="flex items-center justify-between border-b-2 border-black pb-4 mb-8">
-            <img src={govtLogo} alt="Govt Logo" className="w-24 h-24 object-contain" />
+          <div className="flex flex-col sm:flex-row items-center justify-between border-b-2 border-black pb-4 mb-8 gap-4">
+            <img src={govtLogo} alt="Govt Logo" className="w-20 h-20 sm:w-24 sm:h-24 object-contain" />
             <div className="text-center flex-1">
-              <h1 className="text-[20px] font-bold uppercase leading-tight">
-                APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br />
+              <h1 className="text-sm sm:text-[20px] font-bold uppercase leading-tight">
+                APPLICATION FORM FOR ADMISSION TO GOVERNMENT<br className="hidden sm:block" />
                 POLYTECHNIC COLLEGE 2026
               </h1>
             </div>
           </div>
 
-          <div className="mt-8">
-            <table className="w-full border-collapse border border-black text-[13px]">
+          <div className="mt-8 overflow-x-auto">
+            <table className="w-full border-collapse border border-black text-[13px] min-w-[600px] sm:min-w-0">
               <thead>
                 <tr><th colSpan="2" className="border border-black p-3 text-left uppercase font-bold bg-white text-[14px]">PAYMENT RECEIPT</th></tr>
               </thead>
@@ -495,9 +495,9 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
 };
 
 const DataRow = ({ label, value }) => (
-  <div className="flex gap-4 text-[12.5px] leading-snug items-start">
-    <span className="w-60 uppercase font-normal shrink-0 text-slate-700">{label}</span>
-    <span className="font-bold shrink-0 w-2 text-center">:</span>
+  <div className="flex flex-col sm:flex-row gap-1 sm:gap-4 text-[12px] sm:text-[12.5px] leading-snug items-start">
+    <span className="w-full sm:w-60 uppercase font-normal shrink-0 text-slate-700">{label}</span>
+    <span className="hidden sm:block font-bold shrink-0 w-2 text-center">:</span>
     <span className="font-bold uppercase flex-1 whitespace-pre-wrap">{value || '--'}</span>
   </div>
 );

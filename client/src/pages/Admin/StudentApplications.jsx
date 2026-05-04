@@ -168,13 +168,13 @@ const StudentApplications = () => {
         </div>
 
         {/* Filters Panel */}
-        <div className="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 flex flex-wrap gap-4 items-center">
-            <div className="flex items-center gap-2">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Gender:</label>
+        <div className="bg-white p-5 rounded-3xl shadow-sm border border-slate-100 flex flex-wrap gap-6 items-center">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">Gender:</label>
               <select
                 value={genderFilter}
                 onChange={(e) => setGenderFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-100 py-2 px-3 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/10 transition-all text-slate-700"
+                className="bg-slate-50 border border-slate-100 py-2 px-3 rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/10 transition-all text-slate-700 w-full sm:w-auto"
               >
                 <option value="All">All Gender</option>
                 <option value="Male">Male</option>
@@ -182,37 +182,37 @@ const StudentApplications = () => {
                 <option value="Other">Other</option>
               </select>
             </div>
-
-            <div className="flex items-center gap-2">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">District:</label>
+184: 
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">District:</label>
               <SearchableSelect
                 value={districtFilter}
                 onChange={setDistrictFilter}
                 options={districtOptions}
-                className="w-40"
+                className="w-full sm:w-40"
                 disabled={loading}
               />
             </div>
-
-            <div className="flex items-center gap-2">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">College:</label>
+196: 
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">College:</label>
               <SearchableSelect
                 value={institutionFilter}
                 onChange={setInstitutionFilter}
                 options={institutionOptions}
-                className="w-56"
+                className="w-full sm:w-56"
                 disabled={loading}
               />
             </div>
-
-            <div className="flex items-center gap-2 ml-auto">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Date:</label>
-              <div className="flex items-center gap-1.5">
+207: 
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 lg:ml-auto">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">Date:</label>
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
                 <input
                   type="date"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
-                  className="bg-slate-50 border border-slate-100 py-2 px-3 rounded-xl text-xs font-bold focus:outline-none text-slate-700"
+                  className="bg-slate-50 border border-slate-100 py-2 px-3 rounded-xl text-xs font-bold focus:outline-none text-slate-700 flex-1 sm:flex-none"
                   title="From date"
                 />
                 <span className="text-slate-300">to</span>
@@ -220,7 +220,7 @@ const StudentApplications = () => {
                   type="date"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
-                  className="bg-slate-50 border border-slate-100 py-2 px-3 rounded-xl text-xs font-bold focus:outline-none text-slate-700"
+                  className="bg-slate-50 border border-slate-100 py-2 px-3 rounded-xl text-xs font-bold focus:outline-none text-slate-700 flex-1 sm:flex-none"
                   title="To date"
                 />
               </div>
