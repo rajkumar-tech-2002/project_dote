@@ -134,7 +134,19 @@ const Student = {
   submit: async (id, paymentId = null, paymentDetails = {}) => {
     try {
       console.log(`📝 Student.submit called for ID: ${id}, Payment ID: ${paymentId}`);
-      const appNo = `DOTE2026${Math.floor(1000 + Math.random() * 9000)}`;
+      // Sequential Application Number Generation: DOTE202600001, DOTE202600002, etc.
+      const [lastApp] = await db.query(
+        "SELECT application_no FROM student_master WHERE application_no LIKE 'DOTE2026%' ORDER BY id DESC LIMIT 1"
+      );
+      
+      let nextNum = 1;
+      if (lastApp && lastApp.length > 0) {
+        const lastNo = lastApp[0].application_no;
+        const numPart = lastNo.replace('DOTE2026', '');
+        nextNum = parseInt(numPart) + 1;
+      }
+      
+      const appNo = `DOTE2026${String(nextNum).padStart(5, '0')}`;
       const { orderId, amount } = paymentDetails;
 
       if (paymentId) {
