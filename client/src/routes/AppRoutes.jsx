@@ -6,6 +6,7 @@ import Register from '../pages/Auth/Register';
 import AdminDashboard from '../pages/Admin/Dashboard';
 import ManageColleges from '../pages/Admin/ManageColleges';
 import MasterData from '../pages/Admin/MasterData';
+import AdminPayments from '../pages/Admin/Payments';
 import ManageQuickLinks from '../pages/Admin/ManageQuickLinks';
 import CommonReports from '../pages/Common/Reports';
 import StudentApplications from '../pages/Admin/StudentApplications';
@@ -32,6 +33,7 @@ const AppRoutes = () => {
       <Route element={<ProtectedRoute role="admin" />}>
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
         <Route path="/admin/colleges" element={<ManageColleges />} />
+        <Route path="/admin/payments" element={<AdminPayments />} />
         <Route path="/admin/student-applications" element={<StudentApplications />} />
         <Route path="/admin/student-applications/:id/report" element={<StudentApplicationReport />} />
         <Route path="/admin/quick-links" element={<ManageQuickLinks />} />

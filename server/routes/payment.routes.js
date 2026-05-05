@@ -1,6 +1,7 @@
 const express = require('express');
 const { initiatePayment, ccavCallback, trackOrderStatus, processRefund } = require('../controllers/payment.controller');
-const { protect } = require('../middleware/auth.middleware');
+const { protect, authorize } = require('../middleware/auth.middleware');
+const isAdmin = require('../middleware/isAdmin.middleware');
 
 const router = express.Router();
 
@@ -11,8 +12,8 @@ router.post('/initiate', protect, initiatePayment); // Keep both for fallback
 // Check payment status on demand
 router.get('/status/:orderId', protect, trackOrderStatus);
 
-// Initiate a refund (should Ideally be protected with Admin middleware later)
-router.post('/refund', protect, processRefund);
+// Initiate a refund (admin-only)
+router.post('/refund', protect, isAdmin, processRefund);
 
 // Note: /ccav-callback is defined in app.js to bypass CORS
 module.exports = router;

@@ -14,6 +14,8 @@ const {
   getStudentApplicationReport,
   uploadQuickLink,
   deleteQuickLink
+  , reconcilePayments
+  , listPayments, getPaymentDetail
 } = require('../controllers/admin.controller');
 const { getApplicationReports, getUnifiedReport, exportApplicationReport } = require('../controllers/adminReports.controller');
 const { protect, authorize } = require('../middleware/auth.middleware');
@@ -62,6 +64,10 @@ router.delete('/master-data/:type/:id', deleteMasterEntry);
 router.get('/student-applications', getStudentApplications);
 router.get('/student-applications/:id/report', getStudentApplicationReport);
 
+// Payments admin
+router.get('/payments', listPayments);
+router.get('/payments/:orderId', getPaymentDetail);
+
 // Quick Links Management
 router.post('/quick-links/upload', upload.single('file'), uploadQuickLink);
 router.delete('/quick-links/:filename', deleteQuickLink);
@@ -69,5 +75,8 @@ router.delete('/quick-links/:filename', deleteQuickLink);
 router.get('/reports', getApplicationReports);
 router.get('/reports/unified', getUnifiedReport);
 router.get('/reports/export', exportApplicationReport);
+
+// Payments: manual reconcile endpoint
+router.post('/payments/reconcile', reconcilePayments);
 
 module.exports = router;

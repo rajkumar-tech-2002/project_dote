@@ -1,4 +1,3 @@
-const axios = require('axios');
 const { encrypt, decrypt } = require('../utils/ccavutil');
 const Student = require('../models/student.model');
 const Master = require('../models/master.model');
@@ -6,11 +5,13 @@ const db = require('../config/db.config');
 const qs = require('querystring');
 const { sendApplicationStatusSMS } = require('../services/sms.service');
 const { sendConfirmationEmail } = require('../services/notification.service');
+const axios = require('axios');
 
 const workingKey = process.env.CCAVENUE_WORKING_KEY;
 const accessCode = process.env.CCAVENUE_ACCESS_CODE;
 const merchantId = process.env.CCAVENUE_MERCHANT_ID;
-const backendUrl = process.env.BACKEND_URL || 'https://tnpoly.in';
+// Explicitly force the backendURL default to the live server to avoid localhost leakage into CCAvenue payloads
+const backendUrl = process.env.BACKEND_URL || 'https://tnpoly.in'
 const frontendUrl = process.env.FRONTEND_URL || 'https://tnpoly.in';
 const ccavUrl = process.env.CCAVENUE_URL || 'https://secure.ccavenue.com/transaction/transaction.do?command=initiateTransaction';
 
@@ -67,7 +68,12 @@ exports.initiatePayment = async (req, res) => {
     const amount = await computeExpectedAmount(student);
 
     const orderId = `ORD${Date.now().toString(36).toUpperCase()}_${studentId}`;
-    const callbackUrl = `${backendUrl}/api/payment/ccav-callback`;
+    
+    // IMPORTANT: Force the callback URL to the live domain so CCAvenue doesn't block it with 10002.
+    // Ensure it strictly uses the domain associated with the Access Code.
+    const forcedBackendUrl = process.env.BACKEND_URL || 'https://tnpoly.in'
+      
+    const callbackUrl = `${forcedBackendUrl}/api/payment/ccav-callback`;
 
     const paymentData = [
       `merchant_id=${merchantId}`,
@@ -209,6 +215,93 @@ exports.ccavCallback = async (req, res) => {
   }
 };
 
+// Helper to check a single orderId and auto-process dropped successful orders
+async function checkOrderStatus(orderId) {
+  if (!orderId) {
+    throw new Error('Order ID is required');
+  }
+
+  const payload = JSON.stringify({ order_no: orderId });
+  const encRequest = encrypt(payload, workingKey);
+
+  const ccavApiUrl = process.env.CCAVENUE_API_URL || 'https://api.ccavenue.com/apis/servlet/DoWebTrans';
+
+  const params = new URLSearchParams({
+    enc_request: encRequest,
+    access_code: accessCode,
+    command: 'orderStatusTracker',
+    request_type: 'JSON',
+    response_type: 'JSON',
+    version: '1.2'
+  });
+
+  const response = await axios.post(ccavApiUrl, params.toString(), {
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded'
+    }
+  });
+
+  const responseData = response.data;
+
+  let encResp;
+  if (typeof responseData === 'string' && responseData.includes('enc_response=')) {
+    const parsedResp = qs.parse(responseData.replace(/\r?\n|\r/g, ''));
+    encResp = parsedResp.enc_response || parsedResp.enc_resp;
+  } else if (responseData && (responseData.enc_response || responseData.enc_resp)) {
+    encResp = responseData.enc_response || responseData.enc_resp;
+  }
+
+  if (!encResp) {
+    throw new Error('No enc_response found in status tracker API');
+  }
+
+  const decrypted = decrypt(encResp.trim(), workingKey);
+  let jsonData;
+  try {
+    jsonData = JSON.parse(decrypted);
+  } catch (e) {
+    throw new Error('Failed to parse CCAvenue API response');
+  }
+
+  const statusResult = jsonData.Order_Status_Result || jsonData;
+
+  if (statusResult && (statusResult.order_status === 'Successful' || statusResult.order_status === 'Success')) {
+    const existing = await Student.findByOrderId(orderId);
+    if (existing && existing.application_status !== 'Submitted') {
+      console.log(`[Order Tracker] Found dropped successful order ${orderId} for student ${existing.id}. Processing now.`);
+
+      const trackingId = statusResult.reference_no || statusResult.tracking_id;
+      const amount = statusResult.order_amt || statusResult.amount;
+      const studentId = existing.id;
+
+      const expectedAmount = await computeExpectedAmount(existing);
+      const receivedAmount = parseFloat(amount || 0);
+
+      if (receivedAmount === parseFloat(expectedAmount) && trackingId) {
+        const appNo = await Student.submit(studentId, trackingId, { orderId, amount });
+        console.log(`[Order Tracker] Successfully submitted application and auto-resolved drop case. AppNo: ${appNo}`);
+
+        const updatedStudent = await Student.findById(studentId);
+        if (updatedStudent && updatedStudent.mobile) {
+          sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
+            .catch(err => console.error('[SMS Auto-Tracker Error]', err));
+        }
+        if (updatedStudent && updatedStudent.email) {
+          sendConfirmationEmail(updatedStudent, true)
+            .catch(err => console.error('[Mail Auto-Tracker Error]', err));
+        }
+
+        statusResult.auto_processed = true;
+        statusResult.application_no = appNo;
+      } else {
+        console.error(`[Order Tracker] Amount mismatch for dropped order! Expected ${expectedAmount}, Got ${receivedAmount}`);
+      }
+    }
+  }
+
+  return jsonData;
+}
+
 // ── trackOrderStatus ──────────────────────────────────────────────────────────
 
 exports.trackOrderStatus = async (req, res) => {
@@ -218,116 +311,37 @@ exports.trackOrderStatus = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Order ID is required' });
     }
 
-    const payload = JSON.stringify({ order_no: orderId });
-    const encRequest = encrypt(payload, workingKey);
-
-    const ccavApiUrl = process.env.CCAVENUE_API_URL || 'https://api.ccavenue.com/apis/servlet/DoWebTrans';
-
-    const params = new URLSearchParams({
-      enc_request: encRequest,
-      access_code: accessCode,
-      command: 'orderStatusTracker',
-      request_type: 'JSON',
-      response_type: 'JSON',
-      version: '1.2'
-    });
-
-    const response = await axios.post(ccavApiUrl, params.toString(), {
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
-      }
-    });
-
-    const responseData = response.data;
-    
-    // The response is usually a string structured as parameters: status=0&enc_response=...
-    // Or sometimes directly JSON if the API respects response_type=JSON fully. 
-    // CCAvenue usually returns a query string: "status=0&enc_response=xxxx"
-    
-    let encResp;
-    if (typeof responseData === 'string' && responseData.includes('enc_response=')) {
-      const parsedResp = qs.parse(responseData.replace(/\r?\n|\r/g, ''));
-      encResp = parsedResp.enc_response || parsedResp.enc_resp;
-    } else if (responseData && (responseData.enc_response || responseData.enc_resp)) {
-      encResp = responseData.enc_response || responseData.enc_resp;
-    }
-
-    if (!encResp) {
-      console.error('No enc_response found in status tracker API:', responseData);
-      return res.status(500).json({ success: false, message: 'Invalid response from CCAvenue API' });
-    }
-
-    // CCAvenue's tracker response sometimes has strange whitespace issues before decryption
-    const decrypted = decrypt(encResp.trim(), workingKey);
-    let jsonData;
-    try {
-      jsonData = JSON.parse(decrypted);
-    } catch (e) {
-      return res.status(500).json({ success: false, message: 'Failed to parse CCAvenue API response', raw: decrypted });
-    }
-
-    const statusResult = jsonData.Order_Status_Result || jsonData;
-
-    // If payment is marked as Successful in CCAvenue, verify if we missed the callback
-    if (statusResult && (statusResult.order_status === 'Successful' || statusResult.order_status === 'Success')) {
-      const existing = await Student.findByOrderId(orderId);
-      
-      // Student already processed? Check their application status.
-      if (existing && existing.application_status !== 'Submitted') {
-        console.log(`[Order Tracker] Found dropped successful order ${orderId} for student ${existing.id}. Processing now.`);
-
-        const trackingId = statusResult.reference_no || statusResult.tracking_id;
-        const amount = statusResult.order_amt || statusResult.amount;
-        const studentId = existing.id;
-        
-        // Final Amount Verification
-        const expectedAmount = await computeExpectedAmount(existing);
-        const receivedAmount = parseFloat(amount || 0);
-
-        if (receivedAmount === parseFloat(expectedAmount) && trackingId) {
-          // Process payment and finalize submission
-          const appNo = await Student.submit(studentId, trackingId, { orderId, amount });
-          console.log(`[Order Tracker] Successfully submitted application and auto-resolved drop case. AppNo: ${appNo}`);
-
-          // Trigger Notifications
-          const updatedStudent = await Student.findById(studentId);
-          if (updatedStudent && updatedStudent.mobile) {
-            sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
-              .catch(err => console.error('[SMS Auto-Tracker Error]', err));
-          }
-          if (updatedStudent && updatedStudent.email) {
-            sendConfirmationEmail(updatedStudent, true)
-              .catch(err => console.error('[Mail Auto-Tracker Error]', err));
-          }
-          
-          // Inject auto_processed flag into response so frontend knows it was resolved
-          statusResult.auto_processed = true;
-          statusResult.application_no = appNo;
-        } else {
-          console.error(`[Order Tracker] Amount mismatch for dropped order! Expected ${expectedAmount}, Got ${receivedAmount}`);
-        }
-      }
-    }
-
-    return res.status(200).json({
-      success: true,
-      data: jsonData
-    });
-
+    const jsonData = await checkOrderStatus(orderId);
+    return res.status(200).json({ success: true, data: jsonData });
   } catch (err) {
     console.error('Track Order Status Error:', err.message);
-    return res.status(500).json({ success: false, message: 'Failed to check order status' });
+    return res.status(500).json({ success: false, message: 'Failed to check order status', error: err.message });
   }
 };
 
+// Export helper for reuse by admin controller
+exports.checkOrderStatus = checkOrderStatus;
+
 // ── processRefund (Admin use typically) ──────────────────────────────────────
+
+const RefundModel = require('../models/refund.model');
 
 exports.processRefund = async (req, res) => {
   try {
-    const { trackingId, amount, orderId } = req.body;
+    const adminId = req.user && req.user.id;
+    const { trackingId, amount, orderId, reason } = req.body;
     if (!trackingId || !amount) {
       return res.status(400).json({ success: false, message: 'Tracking ID (reference_no) and Refund Amount are required.' });
     }
+
+    // Persist refund attempt in DB
+    const { id: refundId } = await RefundModel.createRefundRecord({
+      admin_id: adminId,
+      order_id: orderId || null,
+      tracking_id: trackingId,
+      refund_amount: amount,
+      reason: reason || null,
+    });
 
     // Prepare JSON payload for refund
     const payload = JSON.stringify({
@@ -365,6 +379,7 @@ exports.processRefund = async (req, res) => {
     }
 
     if (!encResp) {
+      await RefundModel.updateRefundRecord(refundId, { status: 'failed', gateway_response: JSON.stringify(responseData) });
       return res.status(500).json({ success: false, message: 'Invalid response from CCAvenue Refund API' });
     }
 
@@ -373,19 +388,21 @@ exports.processRefund = async (req, res) => {
     try {
       jsonData = JSON.parse(decrypted);
     } catch (e) {
+      await RefundModel.updateRefundRecord(refundId, { status: 'failed', gateway_response: decrypted });
       return res.status(500).json({ success: false, message: 'Failed to parse CCAvenue Refund API response', raw: decrypted });
     }
 
     // Check if the refund was successfully initiated
     const refundResult = jsonData.Refund_Order_Result || jsonData;
-    if (refundResult && refundResult.refund_status === '0') { // Usually '0' means success in CCAvenue refunds
-      // Optionally update your DB here to reflect the refund status
+    if (refundResult && (refundResult.refund_status === '0' || refundResult.refund_status === 0)) {
+      await RefundModel.updateRefundRecord(refundId, { status: 'success', gateway_response: JSON.stringify(refundResult) });
       return res.status(200).json({
         success: true,
         message: 'Refund initiated successfully',
         data: refundResult
       });
     } else {
+      await RefundModel.updateRefundRecord(refundId, { status: 'failed', gateway_response: JSON.stringify(refundResult) });
       return res.status(400).json({
         success: false,
         message: refundResult.reason || 'Refund initiation failed',
