@@ -27,6 +27,11 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 
   // Background Security Task: Cleanup expired OTPs every 1 hour
   const db = require('./config/db.config');
+  const { startPaymentReconciliation } = require('./services/cron.service');
+  
+  // Start the background cron jobs
+  startPaymentReconciliation();
+
   setInterval(async () => {
     try {
       const [result] = await db.query('DELETE FROM password_reset_otp WHERE expiry_time < NOW() OR is_used = TRUE');

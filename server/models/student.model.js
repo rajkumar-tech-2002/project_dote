@@ -23,6 +23,15 @@ const Student = {
     return rows[0];
   },
 
+  updatePaymentInitiation: async (id, orderId) => {
+    // Only update order ID if they haven't already successfully submitted
+    await db.query(
+      `UPDATE student_master SET payment_order_id = ?, payment_date = NOW() 
+       WHERE id = ? AND (application_status != 'Submitted' OR application_status IS NULL)`,
+      [orderId, id]
+    );
+  },
+
   updateStep1: async (id, d) => {
     await db.query(
       `UPDATE student_master SET 
