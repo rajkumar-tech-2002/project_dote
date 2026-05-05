@@ -24,7 +24,7 @@ const addFooter = (doc) => {
   for (let i = 0; i < pages.count; i++) {
     doc.switchToPage(i);
     doc.fontSize(8).font('Times-Italic')
-       .text('GENERATED ON: ' + new Date().toLocaleString(), 70, 780);
+      .text('GENERATED ON: ' + new Date().toLocaleString(), 70, 780);
     doc.text(`PAGE ${i + 1} / ${pages.count}`, 480, 780);
   }
 };
@@ -46,7 +46,7 @@ const checkPage = (doc, currentY, threshold = 720) => {
 const drawRow = (doc, label, value, y) => {
   doc.font('Times-Roman').fontSize(9).text(label, 70, y);
   doc.font('Times-Roman').fontSize(9).text(':', 240, y);
-  
+
   let displayValue = value;
   if (label === 'DATE OF BIRTH') displayValue = formatDate(value);
 
@@ -75,7 +75,7 @@ const generateApplicationPDF = async (student, marks) => {
     doc.fontSize(14).font('Times-Bold').text('APPLICATION FORM FOR ADMISSION TO', 140, 55, { align: 'center', width: 350 });
     doc.fontSize(14).font('Times-Bold').text('GOVERNMENT', 140, 72, { align: 'center', width: 350 });
     doc.fontSize(14).font('Times-Bold').text('POLYTECHNIC COLLEGE 2026', 140, 89, { align: 'center', width: 350 });
-    
+
     doc.fontSize(10).font('Times-Bold').text(`APPLICATION NO : ${student.application_no || '—'}`, 380, 130);
     doc.moveTo(50, 150).lineTo(545, 150).lineWidth(1.5).stroke();
 
@@ -126,7 +126,7 @@ const generateApplicationPDF = async (student, marks) => {
     y = checkPage(doc, y);
     doc.font('Times-Bold').fontSize(10).text('SPECIAL RESERVATION', 70, y);
     y += 15;
-    
+
     const colWidth = 160;
     doc.rect(70, y, colWidth * 3, 40).stroke();
     doc.moveTo(70 + colWidth, y).lineTo(70 + colWidth, y + 40).stroke();
@@ -137,12 +137,12 @@ const generateApplicationPDF = async (student, marks) => {
     doc.text('Differently Abled', 75, y + 5);
     doc.text('Eminent Sports Person', 75 + colWidth, y + 5);
     doc.text('Ex-Servicemen', 75 + colWidth * 2, y + 5);
-    
+
     doc.font('Times-Bold').fontSize(9);
     doc.text(String(student.differently_abled || 'NO').toUpperCase(), 75, y + 25);
     doc.text(String(student.eminent_sports || 'NO').toUpperCase(), 75 + colWidth, y + 25);
     doc.text(String(student.ex_servicemen || 'NO').toUpperCase(), 75 + colWidth * 2, y + 25);
-    
+
     y += 55;
 
     // --- Academic Section ---
@@ -151,7 +151,7 @@ const generateApplicationPDF = async (student, marks) => {
     y += 15;
     doc.font('Times-Bold').fontSize(11).text('ACADEMIC DETAILS', 70, y);
     y += 20;
-    
+
     y = drawRow(doc, 'LAST INSTITUTION NAME', student.last_institution_name, y);
     y = drawRow(doc, 'LAST INSTITUTION BOARD', student.last_institution_board, y);
     y = drawRow(doc, 'REGISTER NO', student.last_institution_register_no, y);
@@ -162,12 +162,12 @@ const generateApplicationPDF = async (student, marks) => {
     y = checkPage(doc, y);
     doc.font('Times-Bold').fontSize(11).text('QUALIFYING MARKS', 70, y);
     y += 20;
-    
+
     if (marks) {
       const type = (marks.hsc === 'Yes' || marks.hsc === 'yes') ? 'HSC' : (marks.sslc === 'Yes' ? 'SSLC' : 'ITI');
       doc.font('Times-Bold').fontSize(10).text(`QUALIFYING EXAMINATION : ${type}`, 70, y);
       y += 20;
-      
+
       const prefix = type.toLowerCase();
       doc.rect(70, y, 475, 20).stroke();
       doc.font('Times-Bold').fontSize(9);
@@ -176,7 +176,7 @@ const generateApplicationPDF = async (student, marks) => {
       doc.text('MAX', 450, y + 5);
       y += 20;
 
-      for(let i=1; i<=6; i++) {
+      for (let i = 1; i <= 6; i++) {
         const sub = marks[`${prefix}_subject${i}`];
         const mark = marks[`${prefix}_subject${i}_obtained_mark`];
         const max = marks[`${prefix}_subject${i}_max_mark`] || '100';
@@ -189,7 +189,7 @@ const generateApplicationPDF = async (student, marks) => {
           y += 20;
         }
       }
-      
+
       y += 10;
       y = checkPage(doc, y);
       doc.font('Times-Bold').fontSize(10).text(`OVERALL PERCENTAGE : ${marks[`${prefix}_percentage`] || '—'} %`, 70, y);
@@ -262,7 +262,7 @@ const generateReceiptPDF = async (student) => {
     if (fs.existsSync(logoPath)) {
       doc.image(logoPath, 260, 45, { width: 70 });
     }
-    
+
     doc.moveDown(6);
     doc.fontSize(16).font('Times-Bold').text('PAYMENT RECEIPT', { align: 'center' });
     doc.fontSize(12).font('Times-Roman').text('DIRECTORATE OF TECHNICAL EDUCATION, TAMIL NADU', { align: 'center' });

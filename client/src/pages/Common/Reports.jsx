@@ -64,17 +64,26 @@ const Reports = ({ role }) => {
   useEffect(() => {
     const fetchMasters = async () => {
       try {
-        const [masterRes, collegeRes] = await Promise.all([
-          axios.get('/api/admin/master-data', { withCredentials: true }),
-          axios.get('/api/admin/colleges', { withCredentials: true })
-        ]);
-        if (masterRes.data.success) setMasterData(prev => ({ ...prev, districts: masterRes.data.districts || [] }));
-        if (collegeRes.data.success) setMasterData(prev => ({ ...prev, colleges: collegeRes.data.colleges || [] }));
+        const endpoints = [axios.get('/api/master', { withCredentials: true })];
+        if (isAdmin) {
+          endpoints.push(axios.get('/api/master/colleges', { withCredentials: true }));
+        }
+        
+        const responses = await Promise.all(endpoints);
+        const masterRes = responses[0];
+        const collegeRes = responses[1];
+        
+        if (masterRes.data.success) {
+          setMasterData(prev => ({ ...prev, districts: masterRes.data.districts || [] }));
+        }
+        if (collegeRes && collegeRes.data.success) {
+          setMasterData(prev => ({ ...prev, colleges: collegeRes.data.colleges || [] }));
+        }
       } catch (e) {
         console.error('Failed to fetch filter options', e);
       }
     };
-    if (isAdmin) fetchMasters();
+    fetchMasters();
   }, [isAdmin]);
 
   // --- Debounced Fetching ---
@@ -368,9 +377,11 @@ const Reports = ({ role }) => {
             <ReportChartBlock reportType="gender" rows={dashboardData.charts.gender} loading={loading} summaryOnly={true} hideCard={true} />
           </ChartCard>
           
-          <ChartCard className="xl:col-span-4" icon={<School className="text-emerald-500" />} title="Top Colleges">
-            <ReportChartBlock reportType="college" rows={dashboardData.charts.college} loading={loading} summaryOnly={true} hideCard={true} />
-          </ChartCard>
+          {isAdmin && (
+            <ChartCard className="xl:col-span-4" icon={<School className="text-emerald-500" />} title="Top Colleges">
+              <ReportChartBlock reportType="college" rows={dashboardData.charts.college} loading={loading} summaryOnly={true} hideCard={true} />
+            </ChartCard>
+          )}
 
           <ChartCard className="xl:col-span-4" icon={<MapPin className="text-rose-500" />} title="Top Districts">
             <ReportChartBlock reportType="district" rows={dashboardData.charts.district} loading={loading} summaryOnly={true} hideCard={true} />
@@ -447,7 +458,7 @@ const Reports = ({ role }) => {
               ]}
             />
 
-            {isAdmin && (
+            {isAdmin ? (
               <>
                 <MultiSelect
                   label="College"
@@ -455,7 +466,7 @@ const Reports = ({ role }) => {
                   onChange={val => handleFilterChange('college', val)}
                   placeholder="All Colleges"
                   options={masterData.colleges.map(c => ({ 
-                    value: c.ins_code, 
+                    value: String(c.ins_code), 
                     label: c.display_name || `${c.ins_name} (${c.ins_code})` 
                   }))}
                   className="xl:col-span-1"
@@ -467,12 +478,24 @@ const Reports = ({ role }) => {
                   onChange={val => handleFilterChange('district', val)}
                   placeholder="All Districts"
                   options={masterData.districts.map(d => ({ 
-                    value: d.value || d.name, 
-                    label: d.label || d.name 
+                    value: d.district_name, 
+                    label: d.district_name 
                   }))}
                   className="xl:col-span-1"
                 />
               </>
+            ) : (
+              <MultiSelect
+                label="District"
+                values={filters.district}
+                onChange={val => handleFilterChange('district', val)}
+                placeholder="All Districts"
+                options={masterData.districts.map(d => ({ 
+                  value: d.district_name, 
+                  label: d.district_name 
+                }))}
+                className="xl:col-span-1"
+              />
             )}
 
             <FilterDropdown 
@@ -569,11 +592,15 @@ const FilterDropdown = ({ label, value, onChange, options }) => (
     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">{label}</label>
     <div className="relative">
       <select 
-        value={value} 
+        value={typeof value === 'string' || typeof value === 'number' ? value : ''} 
         onChange={e => onChange(e.target.value)}
         className="w-full bg-slate-50 border-none rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer"
       >
-        {options.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+        {options.map((opt, idx) => (
+          <option key={`${opt.value}-${idx}`} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
       </select>
       <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
     </div>

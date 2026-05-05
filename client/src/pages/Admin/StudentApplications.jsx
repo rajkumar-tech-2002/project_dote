@@ -182,7 +182,6 @@ const StudentApplications = () => {
                 <option value="Other">Other</option>
               </select>
             </div>
-184: 
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">District:</label>
               <SearchableSelect
@@ -193,7 +192,6 @@ const StudentApplications = () => {
                 disabled={loading}
               />
             </div>
-196: 
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">College:</label>
               <SearchableSelect
@@ -204,7 +202,6 @@ const StudentApplications = () => {
                 disabled={loading}
               />
             </div>
-207: 
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 lg:ml-auto">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">Date:</label>
               <div className="flex items-center gap-1.5 w-full sm:w-auto">
