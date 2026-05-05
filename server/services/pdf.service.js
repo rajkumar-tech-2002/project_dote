@@ -1,0 +1,293 @@
+const PDFDocument = require('pdfkit');
+const path = require('path');
+const fs = require('fs');
+
+/**
+ * Helper to format date strings
+ */
+const formatDate = (dateStr) => {
+  if (!dateStr) return '—';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString('en-GB').replace(/\//g, '-');
+  } catch (e) {
+    return dateStr;
+  }
+};
+
+/**
+ * Helper to add footer to all pages
+ */
+const addFooter = (doc) => {
+  const pages = doc.bufferedPageRange();
+  for (let i = 0; i < pages.count; i++) {
+    doc.switchToPage(i);
+    doc.fontSize(8).font('Times-Italic')
+       .text('GENERATED ON: ' + new Date().toLocaleString(), 70, 780);
+    doc.text(`PAGE ${i + 1} / ${pages.count}`, 480, 780);
+  }
+};
+
+/**
+ * Helper to check and add page if needed
+ */
+const checkPage = (doc, currentY, threshold = 720) => {
+  if (currentY > threshold) {
+    doc.addPage();
+    return 50; // New Y
+  }
+  return currentY;
+};
+
+/**
+ * Helper to draw a key-value row
+ */
+const drawRow = (doc, label, value, y) => {
+  doc.font('Times-Roman').fontSize(9).text(label, 70, y);
+  doc.font('Times-Roman').fontSize(9).text(':', 240, y);
+  
+  let displayValue = value;
+  if (label === 'DATE OF BIRTH') displayValue = formatDate(value);
+
+  doc.font('Times-Bold').fontSize(9).text(String(displayValue || '—').toUpperCase(), 260, y, { width: 280 });
+  return y + 16;
+};
+
+/**
+ * Generate Application Form PDF
+ */
+const generateApplicationPDF = async (student, marks) => {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
+    const chunks = [];
+
+    doc.on('data', chunk => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', err => reject(err));
+
+    // --- Header ---
+    const logoPath = path.join(__dirname, '..', 'assets', 'govt_logo.png');
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, 70, 45, { width: 60 });
+    }
+
+    doc.fontSize(14).font('Times-Bold').text('APPLICATION FORM FOR ADMISSION TO', 140, 55, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('GOVERNMENT', 140, 72, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('POLYTECHNIC COLLEGE 2026', 140, 89, { align: 'center', width: 350 });
+    
+    doc.fontSize(10).font('Times-Bold').text(`APPLICATION NO : ${student.application_no || '—'}`, 380, 130);
+    doc.moveTo(50, 150).lineTo(545, 150).lineWidth(1.5).stroke();
+
+    // --- Details ---
+    let y = 170;
+    y = drawRow(doc, 'CANDIDATE NAME', student.student_name, y);
+    y = drawRow(doc, "FATHER'S/GUARDIAN'S NAME", student.father_name, y);
+    y = drawRow(doc, 'MOTHER NAME', student.mother_name, y);
+    y = drawRow(doc, 'MOTHER TONGUE', student.mother_tongue, y);
+    y = drawRow(doc, 'PARENT/GUARDIAN OCCUPATION', student.parent_occupation, y);
+    y = drawRow(doc, 'PARENT/GUARDIAN ANNUAL INCOME', student.parent_annual_income, y);
+    y = drawRow(doc, 'DATE OF BIRTH', student.dob, y);
+    y = drawRow(doc, 'AGE', student.age, y);
+    y = drawRow(doc, 'GENDER', student.gender, y);
+    y = drawRow(doc, 'CITIZENSHIP', student.citizenship, y);
+    y = drawRow(doc, 'NATIVITY', student.nativity, y);
+    y = drawRow(doc, 'CIVIC NATIVE', student.civic_native, y);
+    y = drawRow(doc, 'RELIGION', student.religion, y);
+    y = drawRow(doc, 'COMMUNITY', student.community, y);
+    y = drawRow(doc, 'CASTE', student.caste, y);
+    y = drawRow(doc, 'COMMUNICATION ADDRESS', student.communication_address, y);
+    y = drawRow(doc, 'PERMANENT ADDRESS', student.permanent_address, y);
+    y = drawRow(doc, 'MOBILE NO', student.mobile, y);
+    y = drawRow(doc, 'ALTERNATIVE MOBILE NO', student.alt_mobile, y);
+    y = drawRow(doc, 'EMAIL ID', student.email, y);
+    y = drawRow(doc, 'AADHAR NUMBER', student.aadhar, y);
+    y = drawRow(doc, 'ARE YOU GOVERNMENT SCHOOL STUDENT', student.school_type === 'govt' ? 'YES' : 'NO', y);
+
+    // --- Photo Box ---
+    doc.rect(420, 170, 90, 110).stroke();
+    if (student.photo) {
+      const photoPath = path.join(__dirname, '..', 'uploads', student.photo);
+      if (fs.existsSync(photoPath)) {
+        try {
+          doc.image(photoPath, 421, 171, { width: 88, height: 108 });
+        } catch (e) {
+          doc.fontSize(8).font('Times-Roman').text('Invalid Photo', 440, 220);
+        }
+      } else {
+        doc.fontSize(8).font('Times-Roman').text('Photo Not Found', 435, 220);
+      }
+    } else {
+      doc.fontSize(8).font('Times-Roman').text('Photo', 450, 220);
+    }
+
+    // --- Special Reservation Table ---
+    y += 15;
+    y = checkPage(doc, y);
+    doc.font('Times-Bold').fontSize(10).text('SPECIAL RESERVATION', 70, y);
+    y += 15;
+    
+    const colWidth = 160;
+    doc.rect(70, y, colWidth * 3, 40).stroke();
+    doc.moveTo(70 + colWidth, y).lineTo(70 + colWidth, y + 40).stroke();
+    doc.moveTo(70 + colWidth * 2, y).lineTo(70 + colWidth * 2, y + 40).stroke();
+    doc.moveTo(70, y + 20).lineTo(70 + colWidth * 3, y + 20).stroke();
+
+    doc.font('Times-Roman').fontSize(8);
+    doc.text('Differently Abled', 75, y + 5);
+    doc.text('Eminent Sports Person', 75 + colWidth, y + 5);
+    doc.text('Ex-Servicemen', 75 + colWidth * 2, y + 5);
+    
+    doc.font('Times-Bold').fontSize(9);
+    doc.text(String(student.differently_abled || 'NO').toUpperCase(), 75, y + 25);
+    doc.text(String(student.eminent_sports || 'NO').toUpperCase(), 75 + colWidth, y + 25);
+    doc.text(String(student.ex_servicemen || 'NO').toUpperCase(), 75 + colWidth * 2, y + 25);
+    
+    y += 55;
+
+    // --- Academic Section ---
+    y = checkPage(doc, y);
+    doc.moveTo(50, y).lineTo(545, y).lineWidth(1).stroke();
+    y += 15;
+    doc.font('Times-Bold').fontSize(11).text('ACADEMIC DETAILS', 70, y);
+    y += 20;
+    
+    y = drawRow(doc, 'LAST INSTITUTION NAME', student.last_institution_name, y);
+    y = drawRow(doc, 'LAST INSTITUTION BOARD', student.last_institution_board, y);
+    y = drawRow(doc, 'REGISTER NO', student.last_institution_register_no, y);
+    y = drawRow(doc, 'MEDIUM OF INSTRUCTION', student.medium_of_instruction, y);
+    y += 15;
+
+    // --- Marks Table ---
+    y = checkPage(doc, y);
+    doc.font('Times-Bold').fontSize(11).text('QUALIFYING MARKS', 70, y);
+    y += 20;
+    
+    if (marks) {
+      const type = (marks.hsc === 'Yes' || marks.hsc === 'yes') ? 'HSC' : (marks.sslc === 'Yes' ? 'SSLC' : 'ITI');
+      doc.font('Times-Bold').fontSize(10).text(`QUALIFYING EXAMINATION : ${type}`, 70, y);
+      y += 20;
+      
+      const prefix = type.toLowerCase();
+      doc.rect(70, y, 475, 20).stroke();
+      doc.font('Times-Bold').fontSize(9);
+      doc.text('SUBJECT', 75, y + 5);
+      doc.text('OBTAINED', 350, y + 5);
+      doc.text('MAX', 450, y + 5);
+      y += 20;
+
+      for(let i=1; i<=6; i++) {
+        const sub = marks[`${prefix}_subject${i}`];
+        const mark = marks[`${prefix}_subject${i}_obtained_mark`];
+        const max = marks[`${prefix}_subject${i}_max_mark`] || '100';
+        if (sub) {
+          y = checkPage(doc, y);
+          doc.rect(70, y, 475, 20).stroke();
+          doc.font('Times-Roman').fontSize(9).text(`${sub}`, 75, y + 5);
+          doc.font('Times-Bold').text(`${mark}`, 350, y + 5);
+          doc.text(`${max}`, 450, y + 5);
+          y += 20;
+        }
+      }
+      
+      y += 10;
+      y = checkPage(doc, y);
+      doc.font('Times-Bold').fontSize(10).text(`OVERALL PERCENTAGE : ${marks[`${prefix}_percentage`] || '—'} %`, 70, y);
+      doc.text(`CUTOFF MARKS : ${marks[`${prefix}_cutoff`] || '—'}`, 350, y);
+      y += 30;
+    }
+
+    // --- College Choices ---
+    y = checkPage(doc, y);
+    doc.font('Times-Bold').fontSize(11).text('COLLEGE CHOICES', 70, y);
+    y += 15;
+    try {
+      const choices = JSON.parse(student.college_choices || '[]');
+      choices.filter(Boolean).forEach((choice, i) => {
+        y = checkPage(doc, y);
+        doc.font('Times-Roman').fontSize(10).text(`${i + 1}. COLLEGE CODE : ${choice}`, 70, y);
+        y += 15;
+      });
+    } catch (e) {
+      doc.font('Times-Roman').fontSize(10).text('NOT SELECTED', 70, y);
+    }
+
+    // --- Append Uploaded Documents ---
+    const docsToAppend = [
+      { label: 'MARKSHEET CERTIFICATE', path: student.marksheet_certificate },
+      { label: 'TRANSFER CERTIFICATE', path: student.transfer_certificate },
+      { label: 'COMMUNITY CERTIFICATE', path: student.community_certificate },
+      { label: 'EXPERIENCE CERTIFICATE', path: student.experience_certificate || student.experinece_certificate }
+    ];
+
+    for (const d of docsToAppend) {
+      if (d.path) {
+        const filePath = path.join(__dirname, '..', 'uploads', d.path);
+        if (fs.existsSync(filePath)) {
+          try {
+            doc.addPage();
+            doc.font('Times-Bold').fontSize(14).text(d.label, { align: 'center' });
+            doc.moveDown();
+            // Scale image to fit page while maintaining aspect ratio
+            doc.image(filePath, {
+              fit: [500, 650],
+              align: 'center',
+              valign: 'center'
+            });
+          } catch (e) {
+            console.error(`Error appending document ${d.label}:`, e);
+          }
+        }
+      }
+    }
+
+    addFooter(doc);
+    doc.end();
+  });
+};
+
+/**
+ * Generate Payment Receipt PDF
+ */
+const generateReceiptPDF = async (student) => {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
+    const chunks = [];
+
+    doc.on('data', chunk => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', err => reject(err));
+
+    const logoPath = path.join(__dirname, '..', 'assets', 'govt_logo.png');
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, 260, 45, { width: 70 });
+    }
+    
+    doc.moveDown(6);
+    doc.fontSize(16).font('Times-Bold').text('PAYMENT RECEIPT', { align: 'center' });
+    doc.fontSize(12).font('Times-Roman').text('DIRECTORATE OF TECHNICAL EDUCATION, TAMIL NADU', { align: 'center' });
+    doc.moveDown();
+    doc.moveTo(50, doc.y).lineTo(545, doc.y).stroke();
+    doc.moveDown(2);
+
+    let y = doc.y;
+    y = drawRow(doc, 'APPLICATION NO', student.application_no, y);
+    y = drawRow(doc, 'CANDIDATE NAME', student.student_name, y);
+    y = drawRow(doc, 'PAYMENT ORDER ID', student.payment_order_id, y);
+    y = drawRow(doc, 'TRANSACTION ID', student.payment_id, y);
+    y = drawRow(doc, 'TRANSACTION DATE', student.payment_date, y);
+    y = drawRow(doc, 'AMOUNT PAID', `Rs. ${student.payment_amount}`, y);
+    y = drawRow(doc, 'STATUS', 'SUCCESSFUL', y);
+
+    doc.moveDown(3);
+    doc.fontSize(10).font('Times-Bold').text('Payment Verified Successfully', { align: 'center' });
+
+    addFooter(doc);
+    doc.end();
+  });
+};
+
+module.exports = {
+  generateApplicationPDF,
+  generateReceiptPDF
+};

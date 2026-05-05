@@ -1,0 +1,11 @@
+node_modules
+npm-debug.log
+build
+dist
+.env
+Dockerfile
+docker-compose.yml
+.dockerignore
+client/node_modules
+server/node_modules
+server/uploads/*
