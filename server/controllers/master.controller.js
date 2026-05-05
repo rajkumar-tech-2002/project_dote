@@ -90,7 +90,7 @@ const getMasterData = async (req, res) => {
       cbseSubjects:      ['English', 'Maths', 'Physics', 'Chemistry', 'Biology', 'Computer Science'],
       icseSubjects:      ['English', 'Maths', 'Physics', 'Chemistry', 'Biology', 'Science'],
       stateBoardSubjects:['Tamil', 'English', 'Maths', 'Physics', 'Chemistry', 'Biology'],
-      itiSubjects:       ['Trade Practical', 'Trade Theory', 'Work Shop', 'Drawing', 'Social'],
+      itiSubjects:       ['Trade Theory', 'Trade Practical', 'Engineering Drawing', 'Workshop Calc. & Science', 'Employability Skills', 'Social Studies', 'Environmental Education'],
       otherSubjects:     ['Subject 1', 'Subject 2', 'Subject 3', 'Subject 4', 'Subject 5', 'Subject 6'],
     });
   } catch (err) {

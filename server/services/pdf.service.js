@@ -176,7 +176,7 @@ const generateApplicationPDF = async (student, marks) => {
       doc.text('MAX', 450, y + 5);
       y += 20;
 
-      for(let i=1; i<=6; i++) {
+      for(let i=1; i<=7; i++) {
         const sub = marks[`${prefix}_subject${i}`];
         const mark = marks[`${prefix}_subject${i}_obtained_mark`];
         const max = marks[`${prefix}_subject${i}_max_mark`] || '100';

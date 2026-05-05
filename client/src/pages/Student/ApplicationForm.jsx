@@ -76,7 +76,7 @@ import FormField from '../../components/Common/FormField';
 const SUBJECT_CONFIG = {
   SSLC: { count: 5, subjects: ['Tamil', 'English', 'Maths', 'Science', 'Social Science'], maxPerSubject: 100 },
   HSC: { count: 6, subjects: ['Tamil', 'English', 'Maths', 'Physics', 'Chemistry', 'Biology / CS'], maxPerSubject: 100 },
-  ITI: { count: 7, subjects: ['Trade Theory', 'Trade Practical', 'Engineering Drawing', 'Workshop Calc. & Science', 'Employability Skills', 'Social Studies', 'Environmental Education'], maxPerSubject: 100, optionalFrom: 6 }
+  ITI: { count: 7, subjects: ['Trade Theory', 'Trade Practical', 'Engineering Drawing', 'Workshop Calc. & Science', 'Employability Skills', 'Social Studies', 'Environmental Education'], maxPerSubject: 100, optionalFrom: 4 },
 };
 
 const MARK_TAB_ORDER = ['SSLC', 'HSC', 'ITI'];
@@ -1486,7 +1486,7 @@ const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory,
               <p className="text-xl font-black">{tab}</p>
             </div>
             <div className="md:col-span-2 grid grid-cols-2 gap-4">
-              {marksData[tab]?.subjects?.slice(0, 6).map((s, i) => (
+              {marksData[tab]?.subjects?.slice(0, 7).map((s, i) => (
                 <div key={`${tab}-${i}`} className="flex justify-between border-b border-slate-100 pb-1">
                   <span className="text-[10px] font-black text-slate-400 uppercase">{s.name}</span>
                   <span className="text-xs font-bold text-slate-800">{s.obtained} / {s.max}</span>
@@ -2935,7 +2935,7 @@ const MarksTable = ({ type, data, setData, disabled }) => {
   return (
     <div className="space-y-6">
       <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs font-semibold">
-        Enter subject names, marks obtained, and max marks for each subject. The optional 7th ITI subject can be left blank if not applicable.
+        Enter subject names, marks obtained, and max marks for each subject. For ITI students, at least 4 marks are mandatory, and up to 7 can be entered.
       </div><div className="overflow-x-auto border border-slate-300 rounded-lg">
         <table className="w-full text-left border-collapse">
           <thead>
