@@ -178,7 +178,23 @@ exports.fetchReportData = async (type, filters, insCodeFilter = null) => {
 
 /** 3. Unified Dashboard API (Aggregation + Pagination) */
 exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
-  const { dateFrom, dateTo, submittedOnly, appStatus: rawAppStatus, paidOnly, paymentStatus: rawPaymentStatus, gender, college, district, hostel, appType, search, page = 1, limit = 10 } = params;
+  const { 
+    dateFrom, 
+    dateTo, 
+    submittedOnly, 
+    appStatus: rawAppStatus, 
+    paidOnly, 
+    paymentStatus: rawPaymentStatus, 
+    gender, 
+    college, 
+    district, 
+    hostel, 
+    appType, 
+    search, 
+    page = 1, 
+    limit = 10,
+    type = 'overall' // overall, college, admission, gender
+  } = params;
 
   let whereParts = ['1=1'];
   let sqlParams = [];
@@ -191,6 +207,16 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
   applyPaymentStatusFilter(whereParts, rawPaymentStatus, paidOnly === 'true' || paidOnly === '1');
   if (dateFrom) { whereParts.push('DATE(created_at) >= ?'); sqlParams.push(dateFrom); }
   if (dateTo) { whereParts.push('DATE(created_at) <= ?'); sqlParams.push(dateTo); }
+  
+  // Tab-specific basic filters/logic
+  if (type === 'college') {
+    whereParts.push("college_choices IS NOT NULL AND college_choices <> '' AND college_choices <> '[]'");
+  } else if (type === 'admission') {
+    whereParts.push("admission_type IS NOT NULL AND admission_type <> ''");
+  } else if (type === 'gender') {
+    whereParts.push("gender IS NOT NULL AND gender <> ''");
+  }
+
   if (gender) { whereParts.push('gender = ?'); sqlParams.push(gender); }
   if (district) {
     const districts = district.split(',').map(d => d.trim()).filter(Boolean);
@@ -218,12 +244,18 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
   }
 
   const whereClause = whereParts.join(' AND ');
+  
+  // Dynamic Sorting based on type
+  let orderBy = 'created_at DESC';
+  if (type === 'college') orderBy = 'college_choices ASC, created_at DESC';
+  else if (type === 'admission') orderBy = 'admission_type ASC, created_at DESC';
+  else if (type === 'gender') orderBy = 'gender ASC, created_at DESC';
 
   // Table Data (Paginated)
   const offset = (Number(page) - 1) * Number(limit);
   const [rows] = await db.query(
     `SELECT id, application_no, admission_type, student_name, gender, college_choices, civic_native, hostel_choice, application_status, mobile, created_at, payment_amount, payment_order_id
-     FROM student_master WHERE ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+     FROM student_master WHERE ${whereClause} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
     [...sqlParams, Number(limit), offset]
   );
 

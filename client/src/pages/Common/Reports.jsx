@@ -17,563 +17,631 @@ import {
   Clock,
   Calendar,
   Search,
-  ChevronDown
+  ChevronDown,
+  LayoutDashboard,
+  Table as TableIcon,
+  ChevronRight,
+  ArrowRight,
+  RotateCcw,
+  Loader2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import DataTable from '../../components/DataTable';
 import * as XLSX from 'xlsx';
 import { formatDateTime } from '../../utils/dateUtils';
-import MultiSelect from '../../components/Common/MultiSelect';
+import { motion, AnimatePresence } from 'framer-motion';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import govtLogo from '../../assets/govt_logo.png';
+
+import { 
+  ReportTabs, 
+  ReportFilters, 
+  LoadingState, 
+  EmptyState 
+} from '../../components/reports/ReportsUI';
+
+const TABS = [
+  { id: 'overall', label: 'Overall', icon: <LayoutDashboard size={16} /> },
+  { id: 'college', label: 'College Wise', icon: <School size={16} /> },
+  { id: 'admission', label: 'Admission Type Wise', icon: <FileText size={16} /> },
+  { id: 'gender', label: 'Gender Wise', icon: <Users size={16} /> },
+];
 
 const Reports = ({ role }) => {
   const navigate = useNavigate();
   const isAdmin = role === 'admin';
   const apiBase = isAdmin ? '/api/admin/reports' : '/api/college/reports';
-  const previewPath = isAdmin ? '/admin/reports/preview' : '/college/reports/preview';
   
   // --- States ---
-  const [loading, setLoading] = useState(true);
-  const [dashboardData, setDashboardData] = useState({
-    tableData: { rows: [], total: 0, page: 1, limit: 10 },
-    charts: { gender: [], hostel: [], district: [], college: [], monthlyTrend: [] }
-  });
+  const [activeTab, setActiveTab] = useState('overall');
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [charts, setCharts] = useState({ gender: [], hostel: [], district: [], college: [], monthlyTrend: [] });
+  
+  // Master Data
+  const [colleges, setColleges] = useState([]);
+  const [loadingColleges, setLoadingColleges] = useState(false);
 
-  // Filter States
-  const [filters, setFilters] = useState({
-    dateFrom: '',
-    dateTo: '',
-    gender: '',
-    college: [], // Array for multiple select
-    district: [], // Array for multiple select
-    hostel: '',
-    appType: '',
-    appStatus: 'all',
-    search: '',
-    paymentStatus: 'all',
-    page: 1,
-    limit: 10
-  });
-
-  // Master Data for Dropdowns
-  const [masterData, setMasterData] = useState({
-    districts: [],
-    colleges: []
-  });
+  // Independent Tab States
+  const [tabStates, setTabStates] = useState(
+    TABS.reduce((acc, tab) => ({
+      ...acc,
+      [tab.id]: {
+        rows: [],
+        total: 0,
+        loading: false,
+        page: 1,
+        limit: 10,
+        filters: { 
+          dateFrom: '', 
+          dateTo: '', 
+          search: '', 
+          submittedOnly: false,
+          collegeCode: '',
+          appType: '',
+          gender: ''
+        }
+      }
+    }), {})
+  );
 
   // --- Fetching Master Data ---
   useEffect(() => {
-    const fetchMasters = async () => {
+    const fetchColleges = async () => {
+      setLoadingColleges(true);
       try {
-        const endpoints = [axios.get('/api/master', { withCredentials: true })];
-        if (isAdmin) {
-          endpoints.push(axios.get('/api/master/colleges', { withCredentials: true }));
-        }
-        
-        const responses = await Promise.all(endpoints);
-        const masterRes = responses[0];
-        const collegeRes = responses[1];
-        
-        if (masterRes.data.success) {
-          setMasterData(prev => ({ ...prev, districts: masterRes.data.districts || [] }));
-        }
-        if (collegeRes && collegeRes.data.success) {
-          setMasterData(prev => ({ ...prev, colleges: collegeRes.data.colleges || [] }));
+        const res = await axios.get('/api/master/colleges', { withCredentials: true });
+        if (res.data.success) {
+          const formatted = res.data.colleges.map(c => ({
+            value: String(c.ins_code),
+            label: `${c.ins_name} (${c.ins_code})`
+          }));
+          setColleges(formatted);
         }
       } catch (e) {
-        console.error('Failed to fetch filter options', e);
+        console.error('Failed to fetch colleges', e);
+      } finally {
+        setLoadingColleges(false);
       }
     };
-    fetchMasters();
-  }, [isAdmin]);
+    fetchColleges();
+  }, []);
 
-  // --- Debounced Fetching ---
-  const fetchTimeout = useRef(null);
-  
-  const loadUnifiedData = useCallback(async (currentFilters) => {
-    setLoading(true);
+  // --- Fetching Dashboard Charts (Static) ---
+  const fetchDashboardCharts = useCallback(async () => {
+    setDashboardLoading(true);
     try {
-      const params = new URLSearchParams();
-      Object.entries(currentFilters).forEach(([key, val]) => {
-        if (val !== '' && val !== null && val !== undefined) {
-          if (Array.isArray(val)) {
-            if (val.length > 0) params.append(key, val.join(','));
-          } else {
-            params.append(key, val);
-          }
-        }
-      });
-
-      const res = await axios.get(`${apiBase}/unified?${params.toString()}`, { withCredentials: true });
+      const res = await axios.get(`${apiBase}/unified`, { withCredentials: true });
       if (res.data.success) {
-        setDashboardData({
-          tableData: res.data.tableData,
-          charts: res.data.charts
-        });
+        setCharts(res.data.charts);
       }
     } catch (e) {
-      console.error(e);
-      toast.error('Failed to load unified reports');
+      console.error('Failed to load dashboard charts', e);
+      toast.error('Failed to load dashboard visuals');
     } finally {
-      setLoading(false);
+      setDashboardLoading(false);
     }
   }, [apiBase]);
 
-  useEffect(() => {
-    if (fetchTimeout.current) clearTimeout(fetchTimeout.current);
-    fetchTimeout.current = setTimeout(() => {
-      loadUnifiedData(filters);
-    }, 500); // 500ms debounce
+  // --- Fetching Tab Data ---
+  const fetchTabData = useCallback(async (tabId, bypassCache = false) => {
+    const currentState = tabStates[tabId];
+    if (currentState.loading && !bypassCache) return;
 
-    return () => clearTimeout(fetchTimeout.current);
-  }, [filters, loadUnifiedData]);
-
-  // --- Handlers ---
-  const handleFilterChange = (key, value) => {
-    setFilters(prev => ({ ...prev, [key]: value, page: 1 }));
-  };
-
-  const handlePageChange = (newPage) => {
-    setFilters(prev => ({ ...prev, page: newPage }));
-  };
-
-  const handlePageSizeChange = (newSize) => {
-    setFilters(prev => ({ ...prev, limit: newSize, page: 1 }));
-  };
-
-  const handleSearchChange = (val) => {
-    setFilters(prev => ({ ...prev, search: val, page: 1 }));
-  };
-
-  const getExportColumns = (currentFilters) => {
-    const columns = [
-      { key: 'createdAt', label: 'Date' },
-      { key: 'studentName', label: 'Student Name' },
-      { key: 'applicationNo', label: 'Application No' },
-      { key: 'mobile', label: 'Contact No' },
-    ];
-
-    if (currentFilters.gender) {
-      columns.push({ key: 'gender', label: 'Gender' });
-    }
-    if (currentFilters.appType) {
-      columns.push({ key: 'appType', label: 'Admission Type' });
-    }
-    if (Array.isArray(currentFilters.college) && currentFilters.college.length > 0) {
-      columns.push({ key: 'collegeSelected', label: 'Selected College' });
-    }
-    if (currentFilters.appStatus && currentFilters.appStatus !== 'all') {
-      columns.push({ key: 'status', label: 'Application Status' });
-    }
-
-    return columns;
-  };
-
-  const buildExportRows = (sourceRows, currentFilters) => {
-    const exportColumns = getExportColumns(currentFilters);
-    return sourceRows.map((row, index) => {
-      const exportRow = {
-        'Sl.No': index + 1,
-      };
-
-      exportColumns.forEach(({ key, label }) => {
-        exportRow[label] = row?.[key] || '—';
-      });
-
-      return exportRow;
-    });
-  };
-
-  const handleExport = () => {
-    const rows = dashboardData.tableData.rows;
-    if (!rows.length) {
-      toast.info('No data available to export');
-      return;
-    }
+    setTabStates(prev => ({ ...prev, [tabId]: { ...prev[tabId], loading: true } }));
 
     try {
-      const excelRows = buildExportRows(rows, filters);
+      const params = new URLSearchParams();
+      params.append('type', tabId);
+      params.append('page', currentState.page);
+      params.append('limit', currentState.limit);
+      
+      const { dateFrom, dateTo, search, submittedOnly, collegeCode, appType, gender } = currentState.filters;
+      
+      if (dateFrom) params.append('dateFrom', dateFrom);
+      if (dateTo) params.append('dateTo', dateTo);
+      if (search) params.append('search', search);
+      if (submittedOnly) params.append('submittedOnly', 'true');
+      
+      // Tab specific logic
+      if (tabId === 'college' && collegeCode) params.append('college', collegeCode);
+      if (tabId === 'admission' && appType) params.append('appType', appType);
+      if (tabId === 'gender' && gender) params.append('gender', gender);
 
-      excelRows.push({}); 
-      excelRows.push({ 'Sl.No': `Downloaded on: ${formatDateTime(new Date())}` });
-
-      const worksheet = XLSX.utils.json_to_sheet(excelRows);
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Unified Report');
-      XLSX.writeFile(workbook, `dote-unified-report-${new Date().toISOString().slice(0, 10)}.xlsx`);
-      toast.success('Excel report downloaded');
+      const res = await axios.get(`${apiBase}/unified?${params.toString()}`, { withCredentials: true });
+      if (res.data.success) {
+        setTabStates(prev => ({
+          ...prev,
+          [tabId]: {
+            ...prev[tabId],
+            rows: res.data.tableData.rows,
+            total: res.data.tableData.total,
+            loading: false
+          }
+        }));
+      }
     } catch (e) {
-      console.error(e);
-      toast.error('Export failed');
+      console.error(`Failed to load data for tab ${tabId}`, e);
+      toast.error(`Failed to load ${tabId} report`);
+      setTabStates(prev => ({ ...prev, [tabId]: { ...prev[tabId], loading: false } }));
     }
+  }, [apiBase, tabStates]);
+
+  useEffect(() => {
+    fetchDashboardCharts();
+  }, [fetchDashboardCharts]);
+
+  useEffect(() => {
+    if (tabStates[activeTab].rows.length === 0 || tabStates[activeTab].loading) {
+      fetchTabData(activeTab);
+    }
+  }, [activeTab, tabStates[activeTab].page, tabStates[activeTab].limit]);
+
+  const handleTabChange = (id) => setActiveTab(id);
+
+  const handleFilterChange = (tabId, key, value) => {
+    setTabStates(prev => ({
+      ...prev,
+      [tabId]: {
+        ...prev[tabId],
+        filters: { ...prev[tabId].filters, [key]: value }
+      }
+    }));
   };
 
-  const handlePdfExport = () => {
-    const rows = dashboardData.tableData.rows;
-    if (!rows.length) return;
-    navigate(previewPath, {
-      state: {
-        fileName: `unified-report.pdf`,
-        reportData: {
-          reportType: 'unified',
-          heading: 'FILTERED APPLICATION REPORT',
-          tableTitle: 'Student Applications',
-          rows,
-          exportColumns: getExportColumns(filters),
-          exportRows: buildExportRows(rows, filters),
-          shortNote: `Unified report with active filters applied. Total records: ${dashboardData.tableData.total}`,
-          dateFrom: filters.dateFrom,
-          dateTo: filters.dateTo,
-          filters: {
-            dateFrom: filters.dateFrom,
-            dateTo: filters.dateTo,
-            gender: filters.gender,
-            college: filters.college,
-            district: filters.district,
-            hostel: filters.hostel,
-            appType: filters.appType,
-            appStatus: filters.appStatus,
-            paymentStatus: filters.paymentStatus,
-            search: filters.search,
-          },
+  const handleSearch = (tabId) => {
+    setTabStates(prev => ({ ...prev, [tabId]: { ...prev[tabId], page: 1, loading: true } }));
+    fetchTabData(tabId, true);
+  };
+
+  const handleReset = (tabId) => {
+    setTabStates(prev => ({
+      ...prev,
+      [tabId]: {
+        ...prev[tabId],
+        page: 1,
+        filters: { 
+          dateFrom: '', 
+          dateTo: '', 
+          search: '', 
+          submittedOnly: false,
+          collegeCode: '',
+          appType: '',
+          gender: ''
         },
-      },
-    });
+        loading: true
+      }
+    }));
+    setTimeout(() => fetchTabData(tabId, true), 0);
   };
 
-  // --- Table Columns ---
+  const handlePageChange = (tabId, newPage) => {
+    setTabStates(prev => ({
+      ...prev,
+      [tabId]: { ...prev[tabId], page: newPage }
+    }));
+  };
+
+  const handlePageSizeChange = (tabId, newSize) => {
+    setTabStates(prev => ({
+      ...prev,
+      [tabId]: { ...prev[tabId], limit: newSize, page: 1 }
+    }));
+  };
+
+  // --- Helper for College Mapping ---
+  const mapCollegeCodesToNames = useCallback((codesStr) => {
+    if (!codesStr || codesStr === '—') return 'Not Available';
+    const codes = String(codesStr).split(',').map(c => c.trim());
+    return codes.map(code => {
+      const col = colleges.find(c => c.value === code);
+      const name = col ? col.label.split(' (')[0] : '';
+      return col ? `${code} - ${name}` : code;
+    }).join(', ');
+  }, [colleges]);
+
+  // --- COMPLEX EXPORT LOGIC ---
+  const handleExportExcel = (tabId) => {
+    const data = tabStates[tabId].rows;
+    if (!data.length) return toast.info('No data to export');
+    
+    const filters = tabStates[tabId].filters;
+    const tabLabel = TABS.find(t => t.id === tabId).label;
+
+    // 1. Prepare Metadata/Headers
+    const metaRows = [
+      ['Directorate of Technical Education'],
+      [`${tabLabel} Report`],
+      []
+    ];
+
+    // Selected Filters
+    const formatDateDisplay = (dateStr) => {
+      if (!dateStr) return '';
+      const [y, m, d] = dateStr.split('-');
+      return `${d}-${m}-${y}`;
+    };
+
+    if (filters.dateFrom) metaRows.push([`From Date : ${formatDateDisplay(filters.dateFrom)}`]);
+    if (filters.dateTo) metaRows.push([`To Date : ${formatDateDisplay(filters.dateTo)}`]);
+    
+    if (tabId === 'college' && filters.collegeCode) {
+      const col = colleges.find(c => c.value === filters.collegeCode);
+      metaRows.push([`College : ${col ? col.label : filters.collegeCode}`]);
+    }
+    if (tabId === 'admission' && filters.appType) metaRows.push([`Admission Type : ${filters.appType}`]);
+    if (tabId === 'gender' && filters.gender) metaRows.push([`Gender : ${filters.gender}`]);
+
+    metaRows.push([`Total Applications : ${tabStates[tabId].total}`]);
+
+    metaRows.push([]);
+    metaRows.push([`Exported On: ${formatDateTime(new Date())}`]);
+    metaRows.push([]);
+
+    // 2. Prepare Table Data with Column Filtering
+    const excelRows = data.map((row, idx) => {
+      const fullRow = {
+        'S.No': idx + 1,
+        'Application No': row.applicationNo === '—' ? 'Not Available' : row.applicationNo,
+        'Admission Type': row.appType,
+        'Student Name': row.studentName,
+        'Gender': row.gender,
+        'Mobile Number': row.mobile,
+        'District': row.district,
+        'Selected College': mapCollegeCodesToNames(row.collegeSelected),
+        'Application Date': row.createdAt,
+        'Status': row.status
+      };
+
+      // Tab specific column filtering
+      if (tabId === 'college') delete fullRow['Selected College'];
+      if (tabId === 'admission') delete fullRow['Admission Type'];
+      if (tabId === 'gender') delete fullRow['Gender'];
+
+      return fullRow;
+    });
+
+    const ws = XLSX.utils.json_to_sheet(excelRows, { origin: metaRows.length });
+    
+    // Add metaRows to the top
+    XLSX.utils.sheet_add_aoa(ws, metaRows, { origin: 'A1' });
+
+    // Apply some basic styling (merging headers)
+    ws['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }, // Directorate title
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }  // Subtitle
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Report');
+    XLSX.writeFile(wb, `dote-${tabId}-report-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const handleExportPDF = (tabId) => {
+    const data = tabStates[tabId].rows;
+    if (!data.length) return toast.info('No data to export');
+
+    const filters = tabStates[tabId].filters;
+    const tabLabel = TABS.find(t => t.id === tabId).label;
+    const doc = new jsPDF('landscape');
+
+    // 1. Header Section
+    // Logo
+    doc.addImage(govtLogo, 'PNG', 15, 10, 20, 20);
+    
+    // Main Heading
+    doc.setFontSize(18);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Directorate of Technical Education', 40, 18);
+
+    // Sub Heading
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${tabLabel} Report`, 40, 26);
+
+    // 2. Filter Details
+    doc.setFontSize(9);
+    let currentY = 40;
+    
+    const addFilterLine = (label, val) => {
+      if (val) {
+        doc.text(`${label}: ${val}`, 15, currentY);
+        currentY += 5;
+      }
+    };
+
+    const formatDateDisplay = (dateStr) => {
+      if (!dateStr) return '';
+      const [y, m, d] = dateStr.split('-');
+      return `${d}-${m}-${y}`;
+    };
+
+    addFilterLine('From Date', formatDateDisplay(filters.dateFrom));
+    addFilterLine('To Date', formatDateDisplay(filters.dateTo));
+
+    if (tabId === 'college' && filters.collegeCode) {
+      const col = colleges.find(c => c.value === filters.collegeCode);
+      addFilterLine('College', col ? col.label : filters.collegeCode);
+    }
+    if (tabId === 'admission' && filters.appType) addFilterLine('Admission Type', filters.appType);
+    if (tabId === 'gender' && filters.gender) addFilterLine('Gender', filters.gender);
+
+    addFilterLine('Total Application', tabStates[tabId].total);
+    addFilterLine('Exported On', formatDateTime(new Date()));
+
+    // 3. Table Section
+    const tableColumns = [
+      { header: 'S.No', dataKey: 'sno' },
+      { header: 'Application No', dataKey: 'appNo' },
+      { header: 'Admission Type', dataKey: 'admType' },
+      { header: 'Student Name', dataKey: 'name' },
+      { header: 'Gender', dataKey: 'gender' },
+      { header: 'Mobile Number', dataKey: 'mobile' },
+      { header: 'District', dataKey: 'district' },
+      { header: 'Selected College', dataKey: 'college' },
+      { header: 'Application Date', dataKey: 'date' },
+      { header: 'Status', dataKey: 'status' }
+    ].filter(col => {
+      if (tabId === 'college' && col.dataKey === 'college') return false;
+      if (tabId === 'admission' && col.dataKey === 'admType') return false;
+      if (tabId === 'gender' && col.dataKey === 'gender') return false;
+      return true;
+    });
+
+    const tableRows = data.map((row, idx) => {
+      const r = {
+        sno: idx + 1,
+        appNo: row.applicationNo === '—' ? 'Not Available' : row.applicationNo,
+        admType: row.appType,
+        name: row.studentName,
+        gender: row.gender,
+        mobile: row.mobile,
+        district: row.district,
+        college: mapCollegeCodesToNames(row.collegeSelected),
+        date: row.createdAt,
+        status: row.status === '—' ? 'Draft' : row.status
+      };
+      return r;
+    });
+
+    autoTable(doc, {
+      startY: currentY + 5,
+      columns: tableColumns,
+      body: tableRows,
+      theme: 'grid',
+      styles: {
+        fontSize: 8,
+        cellPadding: 3,
+        lineColor: [0, 0, 0],
+        lineWidth: 0.1,
+        textColor: [0, 0, 0],
+        font: 'helvetica'
+      },
+      headStyles: {
+        fillColor: [240, 240, 240],
+        textColor: [0, 0, 0],
+        fontStyle: 'bold',
+        lineWidth: 0.2
+      },
+      columnStyles: {
+        sno: { cellWidth: 10 },
+        appNo: { cellWidth: 30 },
+        name: { cellWidth: 40 },
+        college: { cellWidth: 60 }
+      },
+      margin: { top: 15, left: 15, right: 15, bottom: 15 },
+      didDrawPage: (data) => {
+        // Footer (Page Number)
+        const str = 'Page ' + doc.internal.getNumberOfPages();
+        doc.setFontSize(8);
+        const pageSize = doc.internal.pageSize;
+        const pageHeight = pageSize.height ? pageSize.height : pageSize.getHeight();
+        doc.text(str, data.settings.margin.left, pageHeight - 10);
+      }
+    });
+
+    doc.save(`dote-${tabId}-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+  };
+
   const columns = useMemo(() => [
     {
-      header: "Sl.No",
+      header: "S.No",
       accessor: "id",
       width: "60px",
-      render: (_, __, i) => (
+      render: (_, __, i, ___, page, limit) => (
         <span className="text-slate-400 font-mono text-xs">
-          {((filters.page - 1) * filters.limit) + i + 1}.
+          {((page - 1) * limit) + i + 1}.
         </span>
       )
     },
     {
-      header: "Application Details",
+      header: "Application No",
       accessor: "applicationNo",
-      width: "180px",
-      render: (val, row) => (
-        <div className="flex flex-col">
-          <span className="font-black text-blue-600 text-xs">{val || 'DRAFT'}</span>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">{row.appType || 'Regular'}</span>
-        </div>
-      )
+      width: "160px",
+      render: (val) => {
+        const displayVal = (val === '—' || !val) ? 'Not Available' : val;
+        return (
+          <span className="font-black text-blue-600 text-xs tracking-tight">
+            {displayVal}
+          </span>
+        );
+      }
     },
     {
       header: "Student Name",
       accessor: "studentName",
-      sortable: true,
-      width: "200px",
-      render: (val) => <span className="font-bold text-slate-800">{val || '—'}</span>
+      width: "180px",
+      render: (val) => <span className="font-bold text-slate-800 text-xs">{val || '—'}</span>
     },
     {
-      header: "Demographics",
+      header: "Gender",
       accessor: "gender",
+      width: "100px",
+      render: (val) => <span className="text-xs font-medium text-slate-600">{val || '—'}</span>
+    },
+    {
+      header: "Mobile Number",
+      accessor: "mobile",
+      width: "120px",
+      render: (val) => <span className="text-xs font-mono text-slate-500">{val || '—'}</span>
+    },
+    {
+      header: "District",
+      accessor: "district",
       width: "140px",
-      render: (val, row) => (
-        <div className="flex flex-col">
-          <span className="text-xs font-bold text-slate-700">{val || '—'}</span>
-          <span className="text-[10px] text-slate-400 font-medium">{row.district || '—'}</span>
-        </div>
-      )
+      render: (val) => <span className="text-xs font-medium text-slate-600">{val || '—'}</span>
     },
     {
       header: "Selected College",
       accessor: "collegeSelected",
-      width: "250px",
+      width: "280px",
       render: (val) => (
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
-            <School size={14} className="text-blue-500" />
-          </div>
-          <span className="text-xs font-bold text-slate-700">{val || '—'}</span>
+        <div className="flex items-start gap-2 py-1">
+          <School size={12} className="text-blue-400 mt-0.5 shrink-0" />
+          <span className="text-[11px] font-semibold text-slate-700 leading-tight line-clamp-2">
+            {mapCollegeCodesToNames(val)}
+          </span>
         </div>
       )
     },
     {
-      header: "Hostel",
-      accessor: "hostel",
-      width: "100px",
-      render: (val) => (
-        <span className={`px-2 py-1 rounded-md text-[10px] font-black uppercase ${val === 'Yes' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-slate-50 text-slate-400 border border-slate-100'}`}>
-          {val}
-        </span>
-      )
+      header: "Admission Type",
+      accessor: "appType",
+      width: "140px",
+      render: (val) => <span className="text-xs font-medium text-slate-600">{val || '—'}</span>
     },
     {
-      header: "Payment",
-      accessor: "paidAmount",
-      width: "150px",
-      render: (val, row) => (
-        <div className="flex flex-col">
-          <span className="font-black text-slate-900">{val}</span>
-          <span className="text-[9px] text-slate-400 font-mono tracking-tighter truncate max-w-[120px]">{row.orderId || '—'}</span>
-        </div>
-      )
+      header: "Applied Date",
+      accessor: "createdAt",
+      width: "120px",
+      render: (val) => <span className="text-xs text-slate-500">{val || '—'}</span>
     },
     {
       header: "Status",
       accessor: "status",
-      width: "140px",
+      width: "120px",
       render: (val) => {
-        const s = String(val || 'Draft').toLowerCase();
-        const colors = s === 'submitted' ? 'bg-blue-600 text-white' : s === 'failed' ? 'bg-rose-500 text-white' : 'bg-slate-100 text-slate-500';
+        const displayVal = (val === '—' || !val) ? 'Draft' : val;
+        const s = String(displayVal).toLowerCase();
+        const isSuccess = s === 'submitted' || s === 'paid' || s === 'success';
         return (
-          <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors}`}>
-            {val || 'Draft'}
+          <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${isSuccess ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : 'bg-slate-100 text-slate-500 border border-slate-200'}`}>
+            {displayVal}
           </span>
         );
       }
     }
-  ], [filters.page, filters.limit]);
+  ], []);
 
   return (
     <MainLayout role={role}>
       <div className="space-y-8 animate-in fade-in duration-700 pb-20">
-        {/* --- Header Section --- */}
+        
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="space-y-1">
-            <h1 className="text-3xl font-bold text-slate-900">Admission Report</h1>
-            <p className="text-slate-500 max-w-2xl">
-              Real-time analytics and detailed records. Use filters to narrow down the dataset.
+            <h1 className="text-3xl font-black text-slate-900 tracking-tight">Admission Analytics</h1>
+            <p className="text-slate-500 text-sm font-medium">
+              Overall static dashboard visualizations. These charts remain fixed for reference.
             </p>
           </div>
-
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => loadUnifiedData(filters)}
-              className="group p-2.5 rounded-2xl bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-100 hover:bg-blue-50/50 transition-all shadow-sm"
-              title="Refresh Data"
+             <button
+              onClick={fetchDashboardCharts}
+              className="group p-2.5 rounded-2xl bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-100 transition-all shadow-sm"
+              title="Refresh Analytics"
             >
-              <RefreshCw size={20} className={loading ? 'animate-spin' : 'group-hover:rotate-180 transition-transform duration-500'} />
-            </button>
-            <div className="h-10 w-px bg-slate-200 mx-2 hidden sm:block"></div>
-            <button
-              onClick={handleExport}
-              disabled={loading || !dashboardData.tableData.rows.length}
-              className="flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-slate-900 text-white text-sm font-black shadow-xl shadow-slate-200 hover:bg-slate-800 transition-all disabled:opacity-50"
-            >
-              <FileSpreadsheet size={18} />
-              <span>EXPORT EXCEL</span>
-            </button>
-            <button
-              onClick={handlePdfExport}
-              disabled={loading || !dashboardData.tableData.rows.length}
-              className="flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-white border-2 border-slate-900 text-slate-900 text-sm font-black hover:bg-slate-50 transition-all disabled:opacity-50"
-            >
-              <FileText size={18} />
-              <span>PDF</span>
+              <RefreshCw size={20} className={dashboardLoading ? 'animate-spin' : 'group-hover:rotate-180 transition-transform duration-500'} />
             </button>
           </div>
         </div>
 
-        {/* --- Charts Grid --- */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6">
           <ChartCard className="xl:col-span-4" icon={<Users className="text-blue-500" />} title="Gender Distribution">
-            <ReportChartBlock reportType="gender" rows={dashboardData.charts.gender} loading={loading} summaryOnly={true} hideCard={true} />
+            <ReportChartBlock reportType="gender" rows={charts.gender} loading={dashboardLoading} summaryOnly={true} hideCard={true} />
           </ChartCard>
           
           {isAdmin && (
             <ChartCard className="xl:col-span-4" icon={<School className="text-emerald-500" />} title="Top Colleges">
-              <ReportChartBlock reportType="college" rows={dashboardData.charts.college} loading={loading} summaryOnly={true} hideCard={true} />
+              <ReportChartBlock reportType="college" rows={charts.college} loading={dashboardLoading} summaryOnly={true} hideCard={true} />
             </ChartCard>
           )}
 
           <ChartCard className="xl:col-span-4" icon={<MapPin className="text-rose-500" />} title="Top Districts">
-            <ReportChartBlock reportType="district" rows={dashboardData.charts.district} loading={loading} summaryOnly={true} hideCard={true} />
+            <ReportChartBlock reportType="district" rows={charts.district} loading={dashboardLoading} summaryOnly={true} hideCard={true} />
           </ChartCard>
 
           <ChartCard className="xl:col-span-4" icon={<Home className="text-amber-500" />} title="Hostel Preference">
-            <ReportChartBlock reportType="hostel" rows={dashboardData.charts.hostel} loading={loading} summaryOnly={true} hideCard={true} />
+            <ReportChartBlock reportType="hostel" rows={charts.hostel} loading={dashboardLoading} summaryOnly={true} hideCard={true} />
           </ChartCard>
 
           <ChartCard className="xl:col-span-8" icon={<Clock className="text-purple-500" />} title="Monthly Trend">
-            <ReportChartBlock reportType="date" rows={dashboardData.charts.monthlyTrend} loading={loading} summaryOnly={true} hideCard={true} type="line" />
+            <ReportChartBlock reportType="date" rows={charts.monthlyTrend} loading={dashboardLoading} summaryOnly={true} hideCard={true} type="line" />
           </ChartCard>
         </div>
 
-        {/* --- Filters Section --- */}
-        <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-100/50 p-6 lg:p-8">
-          <div className="flex items-center gap-2 mb-6">
-            <div className="w-8 h-8 rounded-xl bg-slate-900 flex items-center justify-center">
-              <Filter size={16} className="text-white" />
-            </div>
-            <span className="text-sm font-black text-slate-900 uppercase tracking-widest">Dynamic Filters</span>
-          </div>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {/* Date Filters */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">From</label>
-              <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
-                <input 
-                  type="date" 
-                  value={filters.dateFrom} 
-                  onChange={e => handleFilterChange('dateFrom', e.target.value)}
-                  className="w-full bg-slate-50 border-none rounded-xl pl-9 pr-4 py-2.5 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all"
-                />
-              </div>
+        <div className="space-y-6 pt-4">
+          <div className="flex flex-col gap-6">
+            <div className="flex items-center gap-4">
+              <div className="w-1.5 h-8 bg-blue-600 rounded-full"></div>
+              <h2 className="text-xl font-black text-slate-900 tracking-tight uppercase">Reporting Tables</h2>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">To</label>
-              <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
-                <input 
-                  type="date" 
-                  value={filters.dateTo} 
-                  onChange={e => handleFilterChange('dateTo', e.target.value)}
-                  className="w-full bg-slate-50 border-none rounded-xl pl-9 pr-4 py-2.5 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 transition-all"
-                />
-              </div>
-            </div>
-
-            {/* Dropdown Filters */}
-            <FilterDropdown 
-              label="Gender" 
-              value={filters.gender} 
-              onChange={val => handleFilterChange('gender', val)}
-              options={[
-                { value: '', label: 'All Genders' },
-                { value: 'Male', label: 'Male' },
-                { value: 'Female', label: 'Female' },
-                { value: 'Transgender', label: 'Transgender' }
-              ]}
-            />
-
-            <FilterDropdown 
-              label="Admission Type" 
-              value={filters.appType} 
-              onChange={val => handleFilterChange('appType', val)}
-              options={[
-                { value: '', label: 'All Types' },
-                { value: 'First Year', label: 'First Year' },
-                { value: 'Lateral Entry', label: 'Lateral Entry' },
-                { value: 'Part Time', label: 'Part Time' }
-              ]}
-            />
-
-            {isAdmin ? (
-              <>
-                <MultiSelect
-                  label="College"
-                  values={filters.college}
-                  onChange={val => handleFilterChange('college', val)}
-                  placeholder="All Colleges"
-                  options={masterData.colleges.map(c => ({ 
-                    value: String(c.ins_code), 
-                    label: c.display_name || `${c.ins_name} (${c.ins_code})` 
-                  }))}
-                  className="xl:col-span-1"
-                />
-
-                <MultiSelect
-                  label="District"
-                  values={filters.district}
-                  onChange={val => handleFilterChange('district', val)}
-                  placeholder="All Districts"
-                  options={masterData.districts.map(d => ({ 
-                    value: d.district_name, 
-                    label: d.district_name 
-                  }))}
-                  className="xl:col-span-1"
-                />
-              </>
-            ) : (
-              <MultiSelect
-                label="District"
-                values={filters.district}
-                onChange={val => handleFilterChange('district', val)}
-                placeholder="All Districts"
-                options={masterData.districts.map(d => ({ 
-                  value: d.district_name, 
-                  label: d.district_name 
-                }))}
-                className="xl:col-span-1"
-              />
-            )}
-
-            <FilterDropdown 
-              label="Hostel" 
-              value={filters.hostel} 
-              onChange={val => handleFilterChange('hostel', val)}
-              options={[
-                { value: '', label: 'All' },
-                { value: 'Yes', label: 'Yes' },
-                { value: 'No', label: 'No' }
-              ]}
+            <ReportTabs 
+              tabs={TABS} 
+              activeTab={activeTab} 
+              onChange={handleTabChange} 
             />
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center gap-6 pt-6 border-t border-slate-50">
-            <FilterDropdown 
-              label="Application Type" 
-              value={filters.appStatus} 
-              onChange={val => handleFilterChange('appStatus', val)}
-              options={[
-                { value: 'all', label: 'All' },
-                { value: 'submitted', label: 'Submitted' },
-                { value: 'draft', label: 'Draft' }
-              ]}
-            />
-
-            <FilterDropdown 
-              label="Payment Status" 
-              value={filters.paymentStatus} 
-              onChange={val => handleFilterChange('paymentStatus', val)}
-              options={[
-                { value: 'all', label: 'All' },
-                { value: 'paid', label: 'Paid' },
-                { value: 'pending', label: 'Pending' }
-              ]}
-            />
-
-            <button 
-              onClick={() => setFilters({
-                ...filters,
-                gender: '', college: [], district: [], hostel: '', appType: '', search: '',
-                appStatus: 'all',
-                paymentStatus: 'all',
-                page: 1
-              })}
-              className="ml-auto text-[10px] font-black text-slate-400 hover:text-rose-500 uppercase tracking-[0.2em] transition-all"
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
             >
-              Reset All Filters
-            </button>
-          </div>
-        </div>
+              <ReportFilters 
+                title={`${TABS.find(t => t.id === activeTab).label} Report`}
+                type={activeTab}
+                filters={tabStates[activeTab].filters}
+                masterData={{ colleges, loadingColleges }}
+                onFilterChange={(key, val) => handleFilterChange(activeTab, key, val)}
+                onSearch={() => handleSearch(activeTab)}
+                onReset={() => handleReset(activeTab)}
+                onExport={() => handleExportExcel(activeTab)}
+                onExportPDF={() => handleExportPDF(activeTab)}
+              />
 
-        {/* --- Main Table Section --- */}
-        <div className="bg-white rounded-[3rem] border border-slate-100 shadow-2xl shadow-slate-200/50 overflow-hidden">
-          <DataTable
-            serverSide={true}
-            rowKey="id"
-            columns={columns}
-            data={dashboardData.tableData.rows}
-            totalCount={dashboardData.tableData.total}
-            currentPage={filters.page}
-            pageSize={filters.limit}
-            onPageChange={handlePageChange}
-            onPageSizeChange={handlePageSizeChange}
-            onSearchChange={handleSearchChange}
-            isLoading={loading}
-            showToolbar={true}
-            showSelection={false}
-            stickyColumnCount={2}
-            className="border-none shadow-none"
-          />
+              <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-2xl shadow-slate-200/50 overflow-hidden min-h-[400px] flex flex-col">
+                <DataTable
+                  serverSide={true}
+                  rowKey="id"
+                  columns={columns}
+                  data={tabStates[activeTab].rows}
+                  totalCount={tabStates[activeTab].total}
+                  currentPage={tabStates[activeTab].page}
+                  pageSize={tabStates[activeTab].limit}
+                  onPageChange={(p) => handlePageChange(activeTab, p)}
+                  onPageSizeChange={(s) => handlePageSizeChange(activeTab, s)}
+                  isLoading={tabStates[activeTab].loading}
+                  showToolbar={true}
+                  showSelection={false}
+                  stickyColumnCount={2}
+                  className="border-none shadow-none flex-1"
+                  emptyMessage={`No ${activeTab} data found`}
+                />
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </MainLayout>
   );
 };
 
-// --- Sub-components for better organization ---
+// --- Helper Components ---
 
 const ChartCard = ({ icon, title, children, className = '' }) => (
   <div className={`bg-white rounded-[2rem] p-5 border border-slate-50 shadow-sm hover:shadow-md transition-all ${className}`}>
@@ -583,26 +651,6 @@ const ChartCard = ({ icon, title, children, className = '' }) => (
     </div>
     <div className="h-40 flex items-center justify-center">
       {children}
-    </div>
-  </div>
-);
-
-const FilterDropdown = ({ label, value, onChange, options }) => (
-  <div className="space-y-1.5">
-    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">{label}</label>
-    <div className="relative">
-      <select 
-        value={typeof value === 'string' || typeof value === 'number' ? value : ''} 
-        onChange={e => onChange(e.target.value)}
-        className="w-full bg-slate-50 border-none rounded-xl px-4 py-2.5 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 appearance-none cursor-pointer"
-      >
-        {options.map((opt, idx) => (
-          <option key={`${opt.value}-${idx}`} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
     </div>
   </div>
 );
