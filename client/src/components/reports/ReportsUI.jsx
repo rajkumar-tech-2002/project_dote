@@ -15,14 +15,14 @@ import {
  * ReportTabs Component
  */
 export const ReportTabs = ({ tabs, activeTab, onChange }) => (
-  <div className="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-100 shadow-sm w-fit">
+  <div className="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-100 shadow-sm overflow-x-auto max-w-full no-scrollbar whitespace-nowrap">
     {tabs.map((tab) => {
       const isActive = activeTab === tab.id;
       return (
         <button
           key={tab.id}
           onClick={() => onChange(tab.id)}
-          className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-black transition-all ${
+          className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-black transition-all shrink-0 ${
             isActive 
               ? 'bg-slate-900 text-white shadow-lg shadow-slate-200' 
               : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'
@@ -226,22 +226,23 @@ export const ReportFilters = ({ filters, onFilterChange, onSearch, onReset, onEx
         </label>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-3 pb-1 ml-auto">
+        {/* Action Buttons */}
+        <div className="flex flex-wrap items-center gap-3 pb-1 w-full md:w-auto md:ml-auto justify-start md:justify-end">
           <button 
             onClick={onSearch}
-            className="flex items-center gap-2.5 px-8 py-3 rounded-2xl bg-blue-600 text-white text-xs font-black shadow-xl shadow-blue-500/20 hover:bg-blue-700 hover:scale-[1.02] active:scale-95 transition-all"
+            className="flex items-center gap-2.5 px-6 sm:px-8 py-3 rounded-2xl bg-blue-600 text-white text-xs font-black shadow-xl shadow-blue-500/20 hover:bg-blue-700 hover:scale-[1.02] active:scale-95 transition-all"
           >
             <Search size={16} />
             SEARCH RECORDS
           </button>
           <button 
             onClick={onReset}
-            className="flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-slate-100 text-slate-500 text-xs font-black hover:bg-slate-200 hover:text-slate-700 transition-all"
+            className="flex items-center gap-2.5 px-5 sm:px-6 py-3 rounded-2xl bg-slate-100 text-slate-500 text-xs font-black hover:bg-slate-200 hover:text-slate-700 transition-all"
           >
             <RotateCcw size={16} />
             RESET
           </button>
-          <div className="h-10 w-px bg-slate-200 mx-2"></div>
+          <div className="hidden sm:block h-10 w-px bg-slate-200 mx-2"></div>
           <div className="flex items-center gap-2">
             <button
               onClick={onExport}

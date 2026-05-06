@@ -28,8 +28,11 @@ const MainLayout = ({ children, role = 'guest' }) => {
         <div className="mx-auto flex h-full w-full max-w-[100vw] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
           <Link to="/" className="flex min-w-0 flex-1 items-center gap-2 pr-2">
             <img src={govtLogo} alt="Logo" className="h-8 w-auto shrink-0" />
-            <span className="truncate text-sm font-bold tracking-tight text-blue-950 sm:text-lg md:text-xl">
+            <span className="hidden sm:inline text-sm font-bold tracking-tight text-blue-950 sm:text-lg md:text-xl">
               DIRECTORATE OF TECHNICAL EDUCATION - Admission Portal
+            </span>
+            <span className="sm:hidden text-sm font-bold tracking-tight text-blue-950">
+              DOTE - Admission Portal
             </span>
           </Link>
 
@@ -48,7 +51,7 @@ const MainLayout = ({ children, role = 'guest' }) => {
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-1.5 sm:gap-3">
+                <div className="hidden md:flex items-center gap-1.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => setPwdModalOpen(true)}
@@ -98,6 +101,31 @@ const MainLayout = ({ children, role = 'guest' }) => {
             <aside className={`fixed top-16 bottom-0 left-0 z-40 w-64 bg-slate-50 border-r border-slate-200 transition-transform duration-200 ease-in-out overflow-y-auto
               ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
               <div className="p-4 space-y-1">
+                {/* Mobile-only User Profile section */}
+                <div className="md:hidden px-4 py-3 bg-blue-50/50 rounded-xl mb-4 border border-blue-100/30 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <User size={16} className="text-blue-600" />
+                    <span className="text-xs font-black text-blue-950 truncate">
+                      {user.name || (role === 'student' ? 'Student' : role)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPwdModalOpen(true)}
+                    className="w-full text-left text-[11px] font-bold text-blue-600 hover:underline"
+                  >
+                    Change Password
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full text-left text-[11px] font-bold text-rose-600 hover:underline flex items-center gap-1.5"
+                  >
+                    <LogOut size={12} />
+                    <span>Logout</span>
+                  </button>
+                </div>
+
                 <div className="px-4 py-3 text-[10px] font-bold text-blue-950 uppercase tracking-widest border-b border-slate-200 mb-2">Main Menu</div>
                 {role !== 'student' && <SidebarItem to={`/${role}/dashboard`} icon={<Settings size={18} />} label="Dashboard" />}
                 {role === 'admin' && (
