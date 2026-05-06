@@ -1,18 +1,47 @@
 const express = require('express');
-const { initiatePayment, ccavCallback, trackOrderStatus, processRefund } = require('../controllers/payment.controller');
-const { protect } = require('../middleware/auth.middleware');
+const {
+  initiatePayment,
+  ccavCallback,
+  trackOrderStatus,
+  orderLookup,
+  pendingOrders,
+  confirmOrder,
+  cancelOrder,
+  updateMerchantParam,
+  updateBillingDetails,
+  processRefund,
+} = require('../controllers/payment.controller');
+const { protect, authorize } = require('../middleware/auth.middleware');
 
 const router = express.Router();
 
-// Changed to GET so we can bounce directly to it with URL parameters
+// ── Initiate payment (student) ────────────────────────────────────────────────
 router.get('/initiate', protect, initiatePayment);
-router.post('/initiate', protect, initiatePayment); // Keep both for fallback
+router.post('/initiate', protect, initiatePayment);
 
-// Check payment status on demand
+// ── Check payment status ──────────────────────────────────────────────────────
 router.get('/status/:orderId', protect, trackOrderStatus);
 
-// Initiate a refund (should Ideally be protected with Admin middleware later)
-router.post('/refund', protect, processRefund);
+// ── Order lookup — full order details ────────────────────────────────────────
+router.get('/order/:orderId', protect, authorize('admin'), orderLookup);
+
+// ── Pending orders awaiting confirmation ─────────────────────────────────────
+router.get('/pending-orders', protect, authorize('admin'), pendingOrders);
+
+// ── Confirm / settle an order ─────────────────────────────────────────────────
+router.post('/confirm', protect, authorize('admin'), confirmOrder);
+
+// ── Cancel an order ───────────────────────────────────────────────────────────
+router.post('/cancel', protect, authorize('admin'), cancelOrder);
+
+// ── Update merchant params ────────────────────────────────────────────────────
+router.post('/update-merchant-param', protect, authorize('admin'), updateMerchantParam);
+
+// ── Update billing details ────────────────────────────────────────────────────
+router.post('/update-billing-details', protect, authorize('admin'), updateBillingDetails);
+
+// ── Refund ────────────────────────────────────────────────────────────────────
+router.post('/refund', protect, authorize('admin'), processRefund);
 
 // Note: /ccav-callback is defined in app.js to bypass CORS
 module.exports = router;

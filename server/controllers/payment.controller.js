@@ -320,6 +320,198 @@ exports.trackOrderStatus = async (req, res) => {
   }
 };
 
+// ── Shared helper: call CCAvenue DoWebTrans API ───────────────────────────────
+
+async function callCCAvAPI(command, payload) {
+  const encRequest = encrypt(JSON.stringify(payload), workingKey);
+  const ccavApiUrl = process.env.CCAVENUE_API_URL || 'https://api.ccavenue.com/apis/servlet/DoWebTrans';
+
+  const params = new URLSearchParams({
+    enc_request: encRequest,
+    access_code: accessCode,
+    command,
+    request_type: 'JSON',
+    response_type: 'JSON',
+    version: '1.2'
+  });
+
+  const response = await axios.post(ccavApiUrl, params.toString(), {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+  });
+
+  const responseData = response.data;
+  let encResp;
+
+  if (typeof responseData === 'string' && responseData.includes('enc_response=')) {
+    const parsedResp = qs.parse(responseData.replace(/\r?\n|\r/g, ''));
+    encResp = parsedResp.enc_response || parsedResp.enc_resp;
+  } else if (responseData && (responseData.enc_response || responseData.enc_resp)) {
+    encResp = responseData.enc_response || responseData.enc_resp;
+  }
+
+  if (!encResp) {
+    throw new Error(`No enc_response from CCAvenue for command: ${command}`);
+  }
+
+  const decrypted = decrypt(encResp.trim(), workingKey);
+  try {
+    return JSON.parse(decrypted);
+  } catch {
+    throw new Error(`Failed to parse CCAvenue response for command: ${command} — raw: ${decrypted}`);
+  }
+}
+
+// ── orderLookup ───────────────────────────────────────────────────────────────
+
+exports.orderLookup = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    if (!orderId) {
+      return res.status(400).json({ success: false, message: 'Order ID is required' });
+    }
+
+    const data = await callCCAvAPI('orderLookup', { order_no: orderId });
+
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    console.error('Order Lookup Error:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to fetch order details', error: err.message });
+  }
+};
+
+// ── pendingOrders ─────────────────────────────────────────────────────────────
+
+exports.pendingOrders = async (req, res) => {
+  try {
+    const data = await callCCAvAPI('pendingOrders', {});
+
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    console.error('Pending Orders Error:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to fetch pending orders', error: err.message });
+  }
+};
+
+// ── confirmOrder ──────────────────────────────────────────────────────────────
+
+exports.confirmOrder = async (req, res) => {
+  try {
+    const { orderId, amount } = req.body;
+    if (!orderId || !amount) {
+      return res.status(400).json({ success: false, message: 'orderId and amount are required' });
+    }
+
+    const data = await callCCAvAPI('confirm', {
+      order_no: orderId,
+      amount: String(amount)
+    });
+
+    const result = data.Confirm_Order_Result || data;
+    const success = result.recon_status === '0' || result.status === '0' || result.status === 0;
+
+    return res.status(200).json({
+      success,
+      message: success ? 'Order confirmed successfully' : (result.reason || 'Order confirmation failed'),
+      data: result
+    });
+  } catch (err) {
+    console.error('Confirm Order Error:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to confirm order', error: err.message });
+  }
+};
+
+// ── cancelOrder ───────────────────────────────────────────────────────────────
+
+exports.cancelOrder = async (req, res) => {
+  try {
+    const { orderId } = req.body;
+    if (!orderId) {
+      return res.status(400).json({ success: false, message: 'orderId is required' });
+    }
+
+    const data = await callCCAvAPI('cancel', { order_no: orderId });
+
+    const result = data.Cancel_Order_Result || data;
+    const success = result.recon_status === '0' || result.status === '0' || result.status === 0;
+
+    return res.status(200).json({
+      success,
+      message: success ? 'Order cancelled successfully' : (result.reason || 'Order cancellation failed'),
+      data: result
+    });
+  } catch (err) {
+    console.error('Cancel Order Error:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to cancel order', error: err.message });
+  }
+};
+
+// ── updateMerchantParam ───────────────────────────────────────────────────────
+
+exports.updateMerchantParam = async (req, res) => {
+  try {
+    const { orderId, merchant_param1, merchant_param2, merchant_param3, merchant_param4, merchant_param5 } = req.body;
+    if (!orderId) {
+      return res.status(400).json({ success: false, message: 'orderId is required' });
+    }
+
+    const payload = { order_no: orderId };
+    if (merchant_param1 !== undefined) payload.merchant_param1 = merchant_param1;
+    if (merchant_param2 !== undefined) payload.merchant_param2 = merchant_param2;
+    if (merchant_param3 !== undefined) payload.merchant_param3 = merchant_param3;
+    if (merchant_param4 !== undefined) payload.merchant_param4 = merchant_param4;
+    if (merchant_param5 !== undefined) payload.merchant_param5 = merchant_param5;
+
+    const data = await callCCAvAPI('updateMerchantParam', payload);
+
+    const result = data.Update_Merchant_Param_Result || data;
+    const success = result.status === '0' || result.status === 0;
+
+    return res.status(200).json({
+      success,
+      message: success ? 'Merchant params updated successfully' : (result.reason || 'Update failed'),
+      data: result
+    });
+  } catch (err) {
+    console.error('Update Merchant Param Error:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to update merchant params', error: err.message });
+  }
+};
+
+// ── updateBillingDetails ──────────────────────────────────────────────────────
+
+exports.updateBillingDetails = async (req, res) => {
+  try {
+    const { orderId, billing_name, billing_email, billing_tel, billing_address, billing_city, billing_state, billing_zip, billing_country } = req.body;
+    if (!orderId) {
+      return res.status(400).json({ success: false, message: 'orderId is required' });
+    }
+
+    const payload = { order_no: orderId };
+    if (billing_name)    payload.billing_name    = billing_name;
+    if (billing_email)   payload.billing_email   = billing_email;
+    if (billing_tel)     payload.billing_tel     = billing_tel;
+    if (billing_address) payload.billing_address = billing_address;
+    if (billing_city)    payload.billing_city    = billing_city;
+    if (billing_state)   payload.billing_state   = billing_state;
+    if (billing_zip)     payload.billing_zip     = billing_zip;
+    if (billing_country) payload.billing_country = billing_country;
+
+    const data = await callCCAvAPI('updateBillingDetails', payload);
+
+    const result = data.Update_Billing_Details_Result || data;
+    const success = result.status === '0' || result.status === 0;
+
+    return res.status(200).json({
+      success,
+      message: success ? 'Billing details updated successfully' : (result.reason || 'Billing update failed'),
+      data: result
+    });
+  } catch (err) {
+    console.error('Update Billing Details Error:', err.message);
+    return res.status(500).json({ success: false, message: 'Failed to update billing details', error: err.message });
+  }
+};
+
 // ── processRefund (Admin use typically) ──────────────────────────────────────
 
 exports.processRefund = async (req, res) => {

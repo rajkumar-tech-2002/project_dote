@@ -136,7 +136,7 @@ const Student = {
       console.log(`📝 Student.submit called for ID: ${id}, Payment ID: ${paymentId}`);
       // Sequential Application Number Generation: DOTE202600001, DOTE202600002, etc.
       const [lastApp] = await db.query(
-        "SELECT application_no FROM student_master WHERE application_no LIKE 'DOTE2026%' ORDER BY id DESC LIMIT 1"
+        "SELECT application_no FROM student_master WHERE application_no LIKE 'DOTE2026%' ORDER BY CAST(SUBSTRING(application_no, 9) AS UNSIGNED) DESC LIMIT 1"
       );
       
       let nextNum = 1;
