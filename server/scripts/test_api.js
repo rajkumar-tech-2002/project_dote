@@ -5,8 +5,8 @@ dotenv.config({ path: path.join(__dirname, '..', '.env') });
 const { encrypt, decrypt } = require('../utils/ccavutil');
 const axios = require('axios');
 
-const workingKey = process.env.CCAVENUE_WORKING_KEY;
-const accessCode = process.env.CCAVENUE_ACCESS_CODE;
+const workingKey = 'B19925683811BB63DEDC01B77FD352B2';
+const accessCode = 'AVRF90JF60BU09FRUB';
 
 async function f() {
   console.log('Using Working Key:', workingKey ? 'Loaded' : 'Missing');
