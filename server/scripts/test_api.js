@@ -18,7 +18,7 @@ async function f() {
   const params = new URLSearchParams({
     enc_request: encRequest,
     access_code: accessCode,
-    command: 'pendingOrders',
+    command: 'getPendingOrders',
     request_type: 'JSON',
     response_type: 'JSON',
     version: '1.2'
