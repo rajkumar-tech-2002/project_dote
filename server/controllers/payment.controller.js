@@ -339,6 +339,7 @@ async function callCCAvAPI(command, payload) {
   });
 
   const responseData = response.data;
+  console.log(`[CCAvenue API raw response for ${command}]:`, responseData);
   let encResp;
 
   if (typeof responseData === 'string' && responseData.includes('enc_response=')) {
