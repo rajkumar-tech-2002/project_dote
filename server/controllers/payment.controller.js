@@ -331,7 +331,7 @@ async function callCCAvAPI(command, payload) {
     command,
     request_type: 'JSON',
     response_type: 'JSON',
-    version: '1.2'
+    version: command === 'getPendingOrders' ? '1.1' : '1.2'
   });
 
   const response = await axios.post(ccavApiUrl, params.toString(), {
@@ -353,7 +353,13 @@ async function callCCAvAPI(command, payload) {
     throw new Error(`No enc_response from CCAvenue for command: ${command}`);
   }
 
-  const decrypted = decrypt(encResp.trim(), workingKey);
+  const cleanEncResp = encResp.trim();
+  const isHex = /^[0-9a-fA-F]+$/.test(cleanEncResp);
+  if (!isHex) {
+    throw new Error(`CCAvenue returned unencrypted error: "${cleanEncResp}"`);
+  }
+
+  const decrypted = decrypt(cleanEncResp, workingKey);
   try {
     return JSON.parse(decrypted);
   } catch {
@@ -383,7 +389,7 @@ exports.orderLookup = async (req, res) => {
 
 exports.pendingOrders = async (req, res) => {
   try {
-    const data = await callCCAvAPI('pendingOrders', {});
+    const data = await callCCAvAPI('getPendingOrders', {});
 
     return res.status(200).json({ success: true, data });
   } catch (err) {
