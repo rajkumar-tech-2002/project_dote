@@ -1033,7 +1033,7 @@ const ApplicationForm = () => {
     return (
       <MainLayout role="student">
         <div className="max-w-6xl mx-auto px-0 md:px-8 py-4 md:py-10">
-          <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center shadow-xl relative overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-12 text-center shadow-xl relative overflow-hidden">
             {/* Decorative background */}
             <div className="absolute top-0 right-0 p-8 opacity-5">
               <FileCheck size={200} />
@@ -1048,7 +1048,7 @@ const ApplicationForm = () => {
               Your application has been received and is currently under review. You cannot create a new application or modify the existing one at this stage.
             </p>
 
-            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-8 mb-10 inline-block">
+            <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 sm:p-8 mb-6 sm:mb-10 inline-block">
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">Registered Application Number</p>
               <p className="text-4xl font-black text-blue-950 tracking-widest">{applicationNo}</p>
             </div>
@@ -1098,7 +1098,7 @@ const ApplicationForm = () => {
           )}
         </header>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-3 md:p-10 shadow-sm">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-6 md:p-10 shadow-sm">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
             <div>
               <h3 className="text-xl font-black text-blue-950">Step {currentStep} of 9: <span className="text-blue-600">{steps[currentStep - 1].title}</span></h3>

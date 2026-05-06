@@ -19,8 +19,8 @@ const Toast = ({ message, type = 'success', onClose }) => {
   const progressColor = isError ? 'bg-red-500' : 'bg-emerald-500';
 
   return (
-    <div className="fixed top-6 right-6 z-100 flex flex-col pointer-events-auto">
-      <div className="bg-white border border-gray-100 shadow-[0_10px_40px_rgba(0,0,0,0.08)] rounded-xl p-4 flex items-center gap-4 min-w-85 relative overflow-hidden animate-in slide-in-from-right-full fade-in duration-500">
+    <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-100 flex flex-col pointer-events-auto max-w-[calc(100vw-2rem)]">
+      <div className="bg-white border border-gray-100 shadow-[0_10px_40px_rgba(0,0,0,0.08)] rounded-xl p-4 flex items-center gap-4 w-full sm:min-w-80 relative overflow-hidden animate-in slide-in-from-right-full fade-in duration-500">
         <div className={`shrink-0 w-10 h-10 rounded-full ${bgColor} flex items-center justify-center text-white shadow-lg ${shadowColor}`}>
           {isError ? (
             <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -175,7 +175,7 @@ const Register = () => {
         </div>
       </div>
 
-      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center p-6 lg:p-10 overflow-y-auto relative">
+      <div className="w-full lg:w-1/2 flex flex-col items-center justify-start pt-20 px-5 pb-8 sm:justify-center sm:p-8 lg:p-10 overflow-y-auto relative">
         {/* Back to Home Button */}
         <button 
           onClick={() => navigate('/')}

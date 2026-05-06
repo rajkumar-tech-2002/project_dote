@@ -128,7 +128,7 @@ const MainLayout = ({ children, role = 'guest' }) => {
 
         {/* Scrollable Content Column */}
         <div className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${role !== 'guest' ? 'md:ml-64' : ''}`}>
-          <main className="flex-1 p-2 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
+          <main className="flex-1 p-3 sm:p-6 md:p-8 max-w-7xl mx-auto w-full overflow-x-hidden">
             <div className="w-full">
               {children}
             </div>

@@ -13,12 +13,12 @@ const HeroSection = () => {
   ];
 
   return (
-    <section className="relative bg-white pt-16 pb-20 overflow-hidden border-b border-slate-100">
+    <section className="relative bg-white pt-10 pb-14 md:pt-16 md:pb-20 overflow-hidden border-b border-slate-100">
       {/* Background Decorative Elements */}
       <div className="absolute top-0 right-0 w-1/2 h-full bg-slate-50/50 skew-x-[-12deg] translate-x-1/4 -z-0 hidden lg:block" />
 
       <div className="max-w-7xl mx-auto px-6 md:px-8 relative z-10">
-        <div className="grid lg:grid-cols-2 gap-16 items-center">
+        <div className="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
 
           {/* Left: Content Area */}
           <div className="space-y-8">
@@ -45,7 +45,7 @@ const HeroSection = () => {
             </div>
 
             <div className="space-y-4">
-              <h2 className="text-4xl md:text-4xl lg:text-6xl font-black text-slate-900 leading-[1.1] tracking-tight">
+              <h2 className="text-3xl sm:text-4xl lg:text-6xl font-black text-slate-900 leading-[1.1] tracking-tight">
                 Directorate of <br />
                 <span className="text-blue-600">Technical Education</span>
               </h2>
@@ -54,16 +54,16 @@ const HeroSection = () => {
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-4 pt-4">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-4 pt-4">
               <button
                 onClick={() => navigate("/student-register")}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-4 rounded-xl shadow-xl shadow-blue-500/20 transition-all active:scale-95 text-sm uppercase tracking-widest"
+                className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-4 rounded-xl shadow-xl shadow-blue-500/20 transition-all active:scale-95 text-sm uppercase tracking-widest"
               >
                 Start Application
               </button>
               <button
                 onClick={() => navigate("/login")}
-                className="bg-white hover:bg-slate-50 text-slate-900 font-bold px-8 py-4 rounded-xl border border-slate-200 shadow-sm transition-all active:scale-95 text-sm uppercase tracking-widest"
+                className="w-full sm:w-auto bg-white hover:bg-slate-50 text-slate-900 font-bold px-8 py-4 rounded-xl border border-slate-200 shadow-sm transition-all active:scale-95 text-sm uppercase tracking-widest"
               >
                 Candidate Login
               </button>
