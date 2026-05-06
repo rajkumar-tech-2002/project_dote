@@ -192,8 +192,11 @@ const Reports = ({ role }) => {
   }, [fetchDashboardCharts]);
 
   useEffect(() => {
-    fetchTabData(activeTab);
-  }, [activeTab, tabStates[activeTab].page, tabStates[activeTab].limit]);
+    const delayDebounce = setTimeout(() => {
+      fetchTabData(activeTab, true);
+    }, 300);
+    return () => clearTimeout(delayDebounce);
+  }, [activeTab, tabStates[activeTab].page, tabStates[activeTab].limit, tabStates[activeTab].filters.search]);
 
   const handleTabChange = (id) => setActiveTab(id);
 
@@ -702,7 +705,7 @@ const Reports = ({ role }) => {
                   pageSize={tabStates[activeTab].limit}
                   onPageChange={(p) => handlePageChange(activeTab, p)}
                   onPageSizeChange={(s) => handlePageSizeChange(activeTab, s)}
-                  onSearch={(q) => {
+                  onSearchChange={(q) => {
                     handleFilterChange(activeTab, 'search', q);
                     // No need to call handleSearch directly as filter change + page/limit change will trigger the effect
                     // But we want to trigger it immediately for search
