@@ -61,7 +61,7 @@ const PaymentStatus = () => {
     <MainLayout role="student">
       <div className="max-w-2xl mx-auto px-4 py-16">
         <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
-          <div className={`p-8 flex flex-col items-center justify-center text-center ${isSuccess ? 'bg-[#088395]' : isAwaited ? 'bg-amber-500' : 'bg-rose-600'} text-white`}>
+          <div className={`p-5 sm:p-8 flex flex-col items-center justify-center text-center ${isSuccess ? 'bg-[#088395]' : isAwaited ? 'bg-amber-500' : 'bg-rose-600'} text-white`}>
             {isSuccess ? (
               <CheckCircle2 size={64} className="mb-4 text-emerald-200" />
             ) : isAwaited ? (
@@ -69,7 +69,7 @@ const PaymentStatus = () => {
             ) : (
               <XCircle size={64} className="mb-4 text-rose-200" />
             )}
-            <h1 className="text-3xl font-black tracking-tight mb-2">
+            <h1 className="text-xl sm:text-3xl font-black tracking-tight mb-2">
               {isSuccess ? 'Payment Successful' : isAwaited ? 'Payment Status Awaited' : 'Payment Failed / Aborted'}
             </h1>
             <p className="text-opacity-80">
@@ -77,7 +77,7 @@ const PaymentStatus = () => {
             </p>
           </div>
 
-          <div className="p-8 space-y-6">
+          <div className="p-4 sm:p-8 space-y-6">
             {isSuccess ? (
               <div className="bg-emerald-50 rounded-xl p-6 border-2 border-emerald-100">
                 <p className="text-xs font-bold text-emerald-800 uppercase tracking-wider mb-1">Application Number</p>

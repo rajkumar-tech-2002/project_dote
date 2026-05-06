@@ -111,7 +111,7 @@ const StudentPayment = () => {
 
         <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden">
           {/* Header */}
-          <div className="bg-slate-900 px-8 py-8 text-white relative">
+          <div className="bg-slate-900 px-5 py-6 sm:px-8 sm:py-8 text-white relative">
             <div className="absolute top-0 right-0 p-8 opacity-10">
                 <CreditCard size={120} />
             </div>
@@ -124,13 +124,13 @@ const StudentPayment = () => {
                   Secure Checkout Process
                 </p>
               </div>
-              <h2 className="text-3xl font-black tracking-tighter">Application Payment</h2>
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tighter">Application Payment</h2>
               <p className="text-slate-400 text-sm font-medium mt-1">Merchant: {MERCHANT_LABEL}</p>
             </div>
           </div>
 
-          <div className="p-8 md:p-12">
-            <div className="grid md:grid-cols-2 gap-12">
+          <div className="p-4 sm:p-8 md:p-12">
+            <div className="grid md:grid-cols-2 gap-8 md:gap-12">
               {/* Left Column: Summary */}
               <div className="space-y-8">
                 <div>
@@ -142,7 +142,7 @@ const StudentPayment = () => {
                       <span className="text-sm font-bold text-slate-500 uppercase">Application Fee</span>
                       <Wallet className="text-blue-600" size={24} />
                     </div>
-                    <p className="text-5xl font-black text-slate-900 tracking-tight mb-2">
+                    <p className="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight mb-2">
                       {feeLabel}
                     </p>
                     <p className="text-xs text-slate-500 leading-relaxed font-medium">

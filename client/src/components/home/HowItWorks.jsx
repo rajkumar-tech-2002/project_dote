@@ -50,9 +50,9 @@ const HowItWorks = () => {
   ];
 
   return (
-    <section className="py-32 bg-slate-50 px-6 border-b border-slate-100">
+    <section className="py-16 md:py-32 bg-slate-50 px-4 md:px-6 border-b border-slate-100">
       <div className="max-w-7xl mx-auto">
-        <div className="text-center mb-24 max-w-3xl mx-auto">
+        <div className="text-center mb-12 md:mb-24 max-w-3xl mx-auto">
           <h2 className="text-sm font-black text-blue-600 uppercase tracking-[0.2em] mb-4">The Process</h2>
           <h3 className="text-3xl md:text-5xl font-black text-slate-900 mb-6 tracking-tight uppercase">Five Steps to Success</h3>
           <p className="text-slate-500 font-medium text-lg leading-relaxed">
@@ -60,7 +60,7 @@ const HowItWorks = () => {
           </p>
         </div>
 
-        <div className="grid md:grid-cols-3 lg:grid-cols-5 gap-12">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-8 lg:gap-12">
           {steps.map((step, index) => (
             <div key={index} className="flex flex-col items-center text-center group">
               <div className="relative mb-8 w-full flex justify-center">

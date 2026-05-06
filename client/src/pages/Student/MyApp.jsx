@@ -67,22 +67,24 @@ const MyApp = () => {
             <p className="text-slate-500">View your submitted details and current status</p>
           </div>
           <div className="flex gap-3">
-            <button onClick={() => downloadOfficialPDF(s?.application_no)} className="flex items-center gap-2 px-8 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200">
-              <Download size={18} /> Download Official Application PDF
+            <button onClick={() => downloadOfficialPDF(s?.application_no)} className="flex items-center gap-2 px-5 sm:px-8 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-all shadow-lg shadow-blue-200 text-sm sm:text-base">
+              <Download size={18} />
+              <span className="hidden sm:inline">Download Official Application PDF</span>
+              <span className="sm:hidden">Download PDF</span>
             </button>
           </div>
         </div>
 
         <div className="bg-linear-to-r from-blue-600 to-indigo-600 rounded-3xl p-1 text-white shadow-xl">
-          <div className="bg-[#1e1e1e]/20 backdrop-blur-sm rounded-[22px] p-8 flex flex-col md:flex-row items-center justify-between gap-8">
-            <div className="flex items-center gap-6">
-              <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center text-3xl font-bold">{pct}%</div>
+          <div className="bg-[#1e1e1e]/20 backdrop-blur-sm rounded-[22px] p-4 sm:p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 md:gap-8">
+            <div className="flex items-center gap-3 sm:gap-6">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/20 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-bold shrink-0">{pct}%</div>
               <div>
-                <h2 className="text-2xl font-bold">{s.application_no ? 'Application Submitted' : 'Application In Progress'}</h2>
-                <p className="text-blue-100 italic">{s.application_no ? `Application No: ${s.application_no}` : 'Complete all steps and submit'}</p>
+                <h2 className="text-lg sm:text-2xl font-bold">{s.application_no ? 'Application Submitted' : 'Application In Progress'}</h2>
+                <p className="text-blue-100 italic text-sm">{s.application_no ? `Application No: ${s.application_no}` : 'Complete all steps and submit'}</p>
               </div>
             </div>
-            <div className="flex items-center gap-4 bg-white/10 px-6 py-4 rounded-2xl border border-white/10">
+            <div className="w-full md:w-auto flex items-center gap-3 bg-white/10 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl border border-white/10">
               <CheckCircle size={32} className="text-emerald-400" />
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-blue-200">Current Phase</p>
@@ -111,8 +113,8 @@ const MyApp = () => {
 
             {subjects.length > 0 && (
               <Section title="Academic Performance (HSC)" icon={<FileText size={20} />}>
-                <div className="bg-slate-50 rounded-2xl overflow-hidden border border-slate-100">
-                  <table className="w-full text-left">
+                <div className="bg-slate-50 rounded-2xl overflow-x-auto border border-slate-100">
+                  <table className="w-full text-left min-w-[320px]">
                     <thead className="bg-slate-100/50">
                       <tr className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
                         <th className="px-6 py-3">Subject</th>

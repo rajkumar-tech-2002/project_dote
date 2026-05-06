@@ -1,6 +1,7 @@
 const db = require('../config/db.config');
 const Student = require('../models/student.model');
 const { sendApplicationStatusSMS } = require('../services/sms.service');
+const { sendStatusChangeEmail } = require('../services/notification.service');
 const Application = require('../models/application.model');
 const SUCCESS_PAYMENT_STATES = ['paid', 'success', 'successful', 'completed', 'captured', 'submitted', 'verified'];
 const PAYMENT_STATUS_COLUMNS = ['payment_status', 'payment_state', 'payment_flag'];
@@ -170,6 +171,10 @@ const updateApplicationStatus = async (req, res) => {
         // Trigger SMS (Non-blocking)
         sendApplicationStatusSMS(student.mobile, student.student_name, smsKey)
           .catch(err => console.error('[SMS Status Trigger Error]', err));
+          
+        // Trigger Email (Non-blocking)
+        sendStatusChangeEmail(student, status)
+          .catch(err => console.error('[Email Status Trigger Error]', err));
       }
     }
     

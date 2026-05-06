@@ -450,7 +450,7 @@ const ManageColleges = () => {
       {/* Add/Edit College Modal */}
       <AnimatePresence>
         {showAddModal && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center pt-10 px-4">
+          <div className="fixed inset-0 z-50 flex items-start justify-center pt-4 sm:pt-10 px-3 sm:px-4">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -463,9 +463,9 @@ const ManageColleges = () => {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: -20 }}
               transition={{ duration: 0.25 }}
-              className="relative bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-hidden z-10 border border-slate-100"
+              className="relative bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[92vh] sm:max-h-[85vh] overflow-hidden z-10 border border-slate-100"
             >
-              <div className="sticky top-0 bg-white border-b border-slate-100 px-8 py-5 flex items-center justify-between z-10">
+              <div className="sticky top-0 bg-white border-b border-slate-100 px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between z-10">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">{isEditMode ? 'Edit Institution' : 'Add New College'}</h2>
                   <p className="text-sm text-slate-500 mt-0.5">{isEditMode ? 'Modify existing institution details' : 'Fill in the institution details below'}</p>
@@ -475,7 +475,7 @@ const ManageColleges = () => {
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="overflow-y-auto max-h-[calc(85vh-160px)] px-8 py-6">
+              <form onSubmit={handleSubmit} className="overflow-y-auto max-h-[calc(85vh-160px)] px-4 sm:px-8 py-6">
                 <SectionHeader title="Basic Information" />
                 <div className="grid md:grid-cols-2 gap-x-8 gap-y-6 mb-8">
                   <FormField label="Institution Code" required error={errors.ins_code}>
@@ -599,11 +599,11 @@ const ManageColleges = () => {
                 </div>
               </form>
 
-              <div className="sticky bottom-0 bg-white border-t border-slate-100 px-8 py-4 flex justify-end gap-3">
-                <button type="button" onClick={handleCloseModal} className="px-6 py-2.5 text-slate-600 font-semibold rounded-xl hover:bg-slate-100 transition-colors">
+              <div className="sticky bottom-0 bg-white border-t border-slate-100 px-4 sm:px-8 py-4 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3">
+                <button type="button" onClick={handleCloseModal} className="w-full sm:w-auto px-6 py-2.5 text-slate-600 font-semibold rounded-xl hover:bg-slate-100 transition-colors text-center">
                   Cancel
                 </button>
-                <button type="submit" onClick={handleSubmit} disabled={loading} className="btn-primary px-8 py-2.5 flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
+                <button type="submit" onClick={handleSubmit} disabled={loading} className="w-full sm:w-auto btn-primary px-8 py-2.5 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
                   {isEditMode ? <Edit size={18} /> : <Plus size={18} />}
                   {loading ? (isEditMode ? 'Updating...' : 'Adding...') : (isEditMode ? 'Update Institution' : 'Create College Entry')}
                 </button>
@@ -616,17 +616,17 @@ const ManageColleges = () => {
       {/* View College Details Modal */}
       <AnimatePresence>
         {showViewModal && selectedCollege && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center pt-10 px-4">
+          <div className="fixed inset-0 z-50 flex items-start justify-center pt-4 sm:pt-10 px-3 sm:px-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowViewModal(false)} />
-            <motion.div initial={{ opacity: 0, scale: 0.95, y: -20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -20 }} transition={{ duration: 0.25 }} className="relative bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-hidden z-10 border border-slate-100">
-              <div className="sticky top-0 bg-white border-b border-slate-100 px-8 py-5 flex items-center justify-between z-10">
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: -20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -20 }} transition={{ duration: 0.25 }} className="relative bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[92vh] sm:max-h-[85vh] overflow-hidden z-10 border border-slate-100">
+              <div className="sticky top-0 bg-white border-b border-slate-100 px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between z-10">
                 <div>
                   <h2 className="text-2xl font-bold text-slate-900">Institution Details</h2>
                   <p className="text-sm text-slate-500 mt-0.5">{selectedCollege.ins_name}</p>
                 </div>
                 <button onClick={() => setShowViewModal(false)} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"><X size={22} /></button>
               </div>
-              <div className="overflow-y-auto max-h-[calc(85vh-90px)] px-8 py-6 space-y-8">
+              <div className="overflow-y-auto max-h-[calc(85vh-90px)] px-4 sm:px-8 py-6 space-y-8">
                 <div>
                   <SectionHeader title="Basic Information" />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">

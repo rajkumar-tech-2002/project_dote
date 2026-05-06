@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, X, User, LogOut, Settings, Building, Database, GraduationCap, FileText, ClipboardList, FileSpreadsheet, BarChart3, Link2 } from 'lucide-react';
+import { Menu, X, User, LogOut, Settings, Building, Database, GraduationCap, FileText, ClipboardList, FileSpreadsheet, BarChart3, Link2, CreditCard } from 'lucide-react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import PasswordChangeModal from './PasswordChangeModal';
@@ -103,9 +103,11 @@ const MainLayout = ({ children, role = 'guest' }) => {
                 {role === 'admin' && (
                   <>
                     <SidebarItem to="/admin/colleges" icon={<Building size={18} />} label="Manage Colleges" />
+                    <SidebarItem to="/admin/payment-status-check" icon={<FileText size={18} />} label="Refund & Status" />
                     <SidebarItem to="/admin/student-applications" icon={<ClipboardList size={18} />} label="Student Applications" />
                     <SidebarItem to="/admin/quick-links" icon={<Link2 size={18} />} label="TNPA Quick Links" />
                     <SidebarItem to="/admin/master-data" icon={<Database size={18} />} label="Master Data" />
+                    <SidebarItem to="/admin/payments" icon={<CreditCard size={18} />} label="Payments" />
                     <SidebarItem to="/admin/reports" icon={<FileSpreadsheet size={18} />} label="Reports" />
                   </>
                 )}
@@ -128,7 +130,7 @@ const MainLayout = ({ children, role = 'guest' }) => {
 
         {/* Scrollable Content Column */}
         <div className={`flex-1 flex flex-col min-w-0 transition-all duration-200 ${role !== 'guest' ? 'md:ml-64' : ''}`}>
-          <main className="flex-1 p-2 sm:p-6 md:p-8 max-w-7xl mx-auto w-full">
+          <main className="flex-1 p-3 sm:p-6 md:p-8 max-w-7xl mx-auto w-full overflow-x-hidden">
             <div className="w-full">
               {children}
             </div>
