@@ -103,11 +103,10 @@ const MainLayout = ({ children, role = 'guest' }) => {
                 {role === 'admin' && (
                   <>
                     <SidebarItem to="/admin/colleges" icon={<Building size={18} />} label="Manage Colleges" />
-                    <SidebarItem to="/admin/payment-status-check" icon={<FileText size={18} />} label="Refund & Status" />
                     <SidebarItem to="/admin/student-applications" icon={<ClipboardList size={18} />} label="Student Applications" />
                     <SidebarItem to="/admin/quick-links" icon={<Link2 size={18} />} label="TNPA Quick Links" />
                     <SidebarItem to="/admin/master-data" icon={<Database size={18} />} label="Master Data" />
-                    <SidebarItem to="/admin/payments" icon={<CreditCard size={18} />} label="Payments" />
+                    <SidebarItem to="/admin/payments" icon={<CreditCard size={18} />} label="Refund & Status" />
                     <SidebarItem to="/admin/reports" icon={<FileSpreadsheet size={18} />} label="Reports" />
                   </>
                 )}
