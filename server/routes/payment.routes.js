@@ -12,6 +12,7 @@ const {
   processRefund,
 } = require('../controllers/payment.controller');
 const { protect, authorize } = require('../middleware/auth.middleware');
+const isAdmin = require('../middleware/isAdmin.middleware');
 
 const router = express.Router();
 
@@ -41,7 +42,7 @@ router.post('/update-merchant-param', protect, authorize('admin'), updateMerchan
 router.post('/update-billing-details', protect, authorize('admin'), updateBillingDetails);
 
 // ── Refund ────────────────────────────────────────────────────────────────────
-router.post('/refund', protect, authorize('admin'), processRefund);
+router.post('/refund', protect, isAdmin, processRefund);
 
 // Note: /ccav-callback is defined in app.js to bypass CORS
 module.exports = router;

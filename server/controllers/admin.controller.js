@@ -453,6 +453,114 @@ const deleteQuickLink = async (req, res) => {
   }
 };
 
+// Admin: list payments with optional filters
+const listPayments = async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page || '1'));
+    const pageSize = Math.min(200, Math.max(10, parseInt(req.query.pageSize || '50')));
+    const offset = (page - 1) * pageSize;
+    const { status, search } = req.query;
+
+    const where = [];
+    const params = [];
+
+    // Only rows with payment_order_id or payment_id
+    where.push('(payment_order_id IS NOT NULL OR payment_id IS NOT NULL)');
+
+    if (status) {
+      where.push('LOWER(application_status) = ?');
+      params.push(String(status).toLowerCase());
+    }
+
+    if (search) {
+      where.push('(payment_order_id LIKE ? OR payment_id LIKE ? OR student_name LIKE ? OR application_no LIKE ?)');
+      const s = `%${search}%`;
+      params.push(s, s, s, s);
+    }
+
+    const whereSQL = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    const [rows] = await db.query(
+      `SELECT id, application_no, student_name, email, mobile, payment_order_id, payment_id, payment_amount, application_status, created_at
+       FROM student_master
+       ${whereSQL}
+       ORDER BY created_at DESC
+       LIMIT ? OFFSET ?`,
+      [...params, pageSize, offset]
+    );
+
+    // Attach latest refund status per row
+    const enriched = [];
+    for (const r of rows) {
+      let latestRefund = null;
+      try {
+        const [refunds] = await db.query(
+          `SELECT id, status, refund_amount, reason, gateway_response, created_at FROM refund_records WHERE order_id = ? OR tracking_id = ? ORDER BY created_at DESC LIMIT 1`,
+          [r.payment_order_id || null, r.payment_id || null]
+        );
+        latestRefund = refunds[0] || null;
+      } catch (err) {
+        // If refund_records table doesn't exist yet, log and continue without failing the whole request
+        if (err && err.code === 'ER_NO_SUCH_TABLE') {
+          console.warn('[Payments] refund_records table missing; skipping refund enrichment');
+          latestRefund = null;
+        } else {
+          throw err;
+        }
+      }
+      enriched.push({ ...r, latest_refund: latestRefund });
+    }
+
+    res.status(200).json({ success: true, page, pageSize, payments: enriched });
+  } catch (err) {
+    console.error('List payments error:', err);
+    res.status(500).json({ message: 'Failed to list payments' });
+  }
+};
+
+// Admin: get payment detail by orderId
+const getPaymentDetail = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    if (!orderId) return res.status(400).json({ message: 'orderId is required' });
+
+    const [[studentRow]] = await db.query(`SELECT * FROM student_master WHERE payment_order_id = ? OR payment_id = ? LIMIT 1`, [orderId, orderId]);
+    if (!studentRow) return res.status(404).json({ message: 'Payment not found' });
+
+    const [refunds] = await db.query(`SELECT * FROM refund_records WHERE order_id = ? OR tracking_id = ? ORDER BY created_at DESC`, [studentRow.payment_order_id || null, studentRow.payment_id || null]);
+
+    res.status(200).json({ success: true, student: studentRow, refunds });
+  } catch (err) {
+    console.error('Get payment detail error:', err);
+    res.status(500).json({ message: 'Failed to get payment detail' });
+  }
+};
+
+// Admin: Manual reconcile one or more orderIds
+const reconcilePayments = async (req, res) => {
+  try {
+    const { orderIds, orderId } = req.body;
+    const ids = Array.isArray(orderIds) ? orderIds.slice() : (orderId ? [orderId] : []);
+    if (!ids || ids.length === 0) return res.status(400).json({ message: 'No orderId(s) provided' });
+
+    const paymentController = require('./payment.controller');
+    const results = [];
+    for (const id of ids) {
+      try {
+        const data = await paymentController.checkOrderStatus(id);
+        results.push({ orderId: id, success: true, data });
+      } catch (err) {
+        results.push({ orderId: id, success: false, error: err.message });
+      }
+    }
+
+    res.status(200).json({ success: true, results });
+  } catch (err) {
+    console.error('Manual reconcile error:', err);
+    res.status(500).json({ message: 'Failed to run manual reconcile' });
+  }
+};
+
 module.exports = { 
   getDashboardStats, 
   getAllColleges, 
@@ -468,4 +576,9 @@ module.exports = {
   getStudentApplicationReport,
   uploadQuickLink,
   deleteQuickLink
+  ,
+  reconcilePayments
+  ,
+  listPayments,
+  getPaymentDetail
 };
