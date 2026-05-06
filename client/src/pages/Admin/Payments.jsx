@@ -46,6 +46,8 @@ const AdminPayments = () => {
       const res = await axios.get('/api/payment/pending-orders', { withCredentials: true });
       if (res.data.success) {
         setPendingOrders(res.data.data?.orderStatusResult?.orderStatusTracker || []);
+      } else {
+        toast.error(res.data.message || 'Failed to fetch pending orders');
       }
     } catch (err) {
       toast.error('Failed to fetch pending orders');
@@ -120,6 +122,8 @@ const AdminPayments = () => {
         if (!res.data.data?.orderStatusResult?.orderStatusTracker?.length) {
           toast.info('No order found with this ID in CCAvenue');
         }
+      } else {
+        toast.error(res.data.message || 'Error looking up order');
       }
     } catch (err) {
       toast.error('Error looking up order');

@@ -381,7 +381,7 @@ exports.orderLookup = async (req, res) => {
     return res.status(200).json({ success: true, data });
   } catch (err) {
     console.error('Order Lookup Error:', err.message);
-    return res.status(500).json({ success: false, message: 'Failed to fetch order details', error: err.message });
+    return res.status(200).json({ success: false, message: err.message });
   }
 };
 
@@ -394,7 +394,7 @@ exports.pendingOrders = async (req, res) => {
     return res.status(200).json({ success: true, data });
   } catch (err) {
     console.error('Pending Orders Error:', err.message);
-    return res.status(500).json({ success: false, message: 'Failed to fetch pending orders', error: err.message });
+    return res.status(200).json({ success: false, message: err.message });
   }
 };
 
