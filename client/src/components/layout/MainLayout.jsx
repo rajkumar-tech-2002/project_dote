@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, X, User, LogOut, Settings, Building, Database, GraduationCap, FileText, ClipboardList, FileSpreadsheet, BarChart3, Link2 } from 'lucide-react';
+import { Menu, X, User, LogOut, Settings, Building, Database, GraduationCap, FileText, ClipboardList, FileSpreadsheet, BarChart3, Link2, CreditCard } from 'lucide-react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import PasswordChangeModal from './PasswordChangeModal';
@@ -106,6 +106,7 @@ const MainLayout = ({ children, role = 'guest' }) => {
                     <SidebarItem to="/admin/student-applications" icon={<ClipboardList size={18} />} label="Student Applications" />
                     <SidebarItem to="/admin/quick-links" icon={<Link2 size={18} />} label="TNPA Quick Links" />
                     <SidebarItem to="/admin/master-data" icon={<Database size={18} />} label="Master Data" />
+                    <SidebarItem to="/admin/payments" icon={<CreditCard size={18} />} label="Payments" />
                     <SidebarItem to="/admin/reports" icon={<FileSpreadsheet size={18} />} label="Reports" />
                   </>
                 )}

@@ -10,6 +10,7 @@ import ManageQuickLinks from '../pages/Admin/ManageQuickLinks';
 import CommonReports from '../pages/Common/Reports';
 import StudentApplications from '../pages/Admin/StudentApplications';
 import StudentApplicationReport from '../pages/Admin/StudentApplicationReport';
+import PaymentManagement from '../pages/Admin/PaymentManagement';
 import CommonReportPreview from '../pages/Common/ReportPreview';
 import CollegeDashboard from '../pages/College/Dashboard';
 import ApplicationsList from '../pages/College/ApplicationsList';
@@ -36,6 +37,7 @@ const AppRoutes = () => {
         <Route path="/admin/student-applications/:id/report" element={<StudentApplicationReport />} />
         <Route path="/admin/quick-links" element={<ManageQuickLinks />} />
         <Route path="/admin/master-data" element={<MasterData />} />
+        <Route path="/admin/payments" element={<PaymentManagement />} />
         <Route path="/admin/reports" element={<CommonReports role="admin" />} />
         <Route path="/admin/reports/preview" element={<CommonReportPreview role="admin" />} />
       </Route>
