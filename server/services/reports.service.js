@@ -239,8 +239,8 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
   }
 
   if (search) {
-    whereParts.push('(student_name LIKE ? OR application_no LIKE ? OR mobile LIKE ?)');
-    sqlParams.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    whereParts.push('(student_name LIKE ? OR application_no LIKE ? OR mobile LIKE ? OR admission_type LIKE ? OR gender LIKE ? OR civic_native LIKE ? OR college_choices LIKE ? OR application_status LIKE ?)');
+    sqlParams.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
   }
 
   const whereClause = whereParts.join(' AND ');
@@ -254,7 +254,7 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
   // Table Data (Paginated)
   const offset = (Number(page) - 1) * Number(limit);
   const [rows] = await db.query(
-    `SELECT id, application_no, admission_type, student_name, gender, college_choices, civic_native, hostel_choice, application_status, mobile, created_at, payment_amount, payment_order_id
+    `SELECT id, application_no, admission_type, student_name, gender, college_choices, civic_native, hostel_choice, application_status, mobile, created_at, payment_amount, payment_order_id, payment_id
      FROM student_master WHERE ${whereClause} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
     [...sqlParams, Number(limit), offset]
   );
@@ -280,8 +280,10 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
       hostel: normalizeHostelLabel(r.hostel_choice),
       status: r.application_status || '—',
       mobile: r.mobile || '—',
-      paidAmount: r.payment_amount ? `₹${r.payment_amount}` : '—',
+      paidAmount: r.payment_amount ? `Rs. ${r.payment_amount}` : '—',
       orderId: r.payment_order_id || '—',
+      paymentId: r.payment_id || '—',
+      paymentDetails: r.payment_id ? `Paid (Rs. ${r.payment_amount || 0})` : 'Unpaid',
       createdAt: formatDateLabel(r.created_at),
       collegeSelected: collegeChoicesStr
     };

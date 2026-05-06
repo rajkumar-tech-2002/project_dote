@@ -53,8 +53,23 @@ const Reports = ({ role }) => {
   const isAdmin = role === 'admin';
   const apiBase = isAdmin ? '/api/admin/reports' : '/api/college/reports';
   
+  const user = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || '{}');
+    } catch {
+      return {};
+    }
+  }, []);
+
+  const filteredTabs = useMemo(() => {
+    if (role === 'college') {
+      return TABS.filter(t => t.id !== 'college');
+    }
+    return TABS;
+  }, [role]);
+
   // --- States ---
-  const [activeTab, setActiveTab] = useState('overall');
+  const [activeTab, setActiveTab] = useState(filteredTabs[0].id);
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [charts, setCharts] = useState({ gender: [], hostel: [], district: [], college: [], monthlyTrend: [] });
   
@@ -64,7 +79,7 @@ const Reports = ({ role }) => {
 
   // Independent Tab States
   const [tabStates, setTabStates] = useState(
-    TABS.reduce((acc, tab) => ({
+    filteredTabs.reduce((acc, tab) => ({
       ...acc,
       [tab.id]: {
         rows: [],
@@ -84,6 +99,11 @@ const Reports = ({ role }) => {
       }
     }), {})
   );
+
+  const tabStatesRef = useRef(tabStates);
+  useEffect(() => {
+    tabStatesRef.current = tabStates;
+  }, [tabStates]);
 
   // --- Fetching Master Data ---
   useEffect(() => {
@@ -125,7 +145,7 @@ const Reports = ({ role }) => {
 
   // --- Fetching Tab Data ---
   const fetchTabData = useCallback(async (tabId, bypassCache = false) => {
-    const currentState = tabStates[tabId];
+    const currentState = tabStatesRef.current[tabId];
     if (currentState.loading && !bypassCache) return;
 
     setTabStates(prev => ({ ...prev, [tabId]: { ...prev[tabId], loading: true } }));
@@ -165,16 +185,14 @@ const Reports = ({ role }) => {
       toast.error(`Failed to load ${tabId} report`);
       setTabStates(prev => ({ ...prev, [tabId]: { ...prev[tabId], loading: false } }));
     }
-  }, [apiBase, tabStates]);
+  }, [apiBase]);
 
   useEffect(() => {
     fetchDashboardCharts();
   }, [fetchDashboardCharts]);
 
   useEffect(() => {
-    if (tabStates[activeTab].rows.length === 0 || tabStates[activeTab].loading) {
-      fetchTabData(activeTab);
-    }
+    fetchTabData(activeTab);
   }, [activeTab, tabStates[activeTab].page, tabStates[activeTab].limit]);
 
   const handleTabChange = (id) => setActiveTab(id);
@@ -241,155 +259,191 @@ const Reports = ({ role }) => {
   }, [colleges]);
 
   // --- COMPLEX EXPORT LOGIC ---
-  const handleExportExcel = (tabId) => {
-    const data = tabStates[tabId].rows;
-    if (!data.length) return toast.info('No data to export');
-    
-    const filters = tabStates[tabId].filters;
-    const tabLabel = TABS.find(t => t.id === tabId).label;
+  const handleExportExcel = async (tabId) => {
+    const loadingToast = toast.loading(`Preparing ${tabId} Excel report...`);
+    try {
+      const filters = tabStates[tabId].filters;
+      const tabLabel = TABS.find(t => t.id === tabId).label;
+      
+      // Fetch all records for export
+      const params = new URLSearchParams();
+      params.append('type', tabId);
+      params.append('page', 1);
+      params.append('limit', 100000); // High limit for export
+      
+      const { dateFrom, dateTo, search, submittedOnly, collegeCode, appType, gender } = filters;
+      if (dateFrom) params.append('dateFrom', dateFrom);
+      if (dateTo) params.append('dateTo', dateTo);
+      if (search) params.append('search', search);
+      if (submittedOnly) params.append('submittedOnly', 'true');
+      if (tabId === 'college' && collegeCode) params.append('college', collegeCode);
+      if (tabId === 'admission' && appType) params.append('appType', appType);
+      if (tabId === 'gender' && gender) params.append('gender', gender);
 
-    // 1. Prepare Metadata/Headers
-    const metaRows = [
-      ['Directorate of Technical Education'],
-      [`${tabLabel} Report`],
-      []
-    ];
+      const res = await axios.get(`${apiBase}/unified?${params.toString()}`, { withCredentials: true });
+      const allData = res.data.success ? res.data.tableData.rows : [];
 
-    // Selected Filters
-    const formatDateDisplay = (dateStr) => {
-      if (!dateStr) return '';
-      const [y, m, d] = dateStr.split('-');
-      return `${d}-${m}-${y}`;
-    };
+      if (!allData.length) {
+        toast.update(loadingToast, { render: 'No data to export', type: 'info', isLoading: false, autoClose: 3000 });
+        return;
+      }
 
-    if (filters.dateFrom) metaRows.push([`From Date : ${formatDateDisplay(filters.dateFrom)}`]);
-    if (filters.dateTo) metaRows.push([`To Date : ${formatDateDisplay(filters.dateTo)}`]);
-    
-    if (tabId === 'college' && filters.collegeCode) {
-      const col = colleges.find(c => c.value === filters.collegeCode);
-      metaRows.push([`College : ${col ? col.label : filters.collegeCode}`]);
-    }
-    if (tabId === 'admission' && filters.appType) metaRows.push([`Admission Type : ${filters.appType}`]);
-    if (tabId === 'gender' && filters.gender) metaRows.push([`Gender : ${filters.gender}`]);
+      // 1. Prepare Metadata/Headers
+      const metaRows = [
+        ['Directorate of Technical Education'],
+        [`${tabLabel} Report`],
+        []
+      ];
 
-    metaRows.push([`Total Applications : ${tabStates[tabId].total}`]);
-
-    metaRows.push([]);
-    metaRows.push([`Exported On: ${formatDateTime(new Date())}`]);
-    metaRows.push([]);
-
-    // 2. Prepare Table Data with Column Filtering
-    const excelRows = data.map((row, idx) => {
-      const fullRow = {
-        'S.No': idx + 1,
-        'Application No': row.applicationNo === '—' ? 'Not Available' : row.applicationNo,
-        'Admission Type': row.appType,
-        'Student Name': row.studentName,
-        'Gender': row.gender,
-        'Mobile Number': row.mobile,
-        'District': row.district,
-        'Selected College': mapCollegeCodesToNames(row.collegeSelected),
-        'Application Date': row.createdAt,
-        'Status': row.status
+      const formatDateDisplay = (dateStr) => {
+        if (!dateStr) return '';
+        const [y, m, d] = dateStr.split('-');
+        return `${d}-${m}-${y}`;
       };
 
-      // Tab specific column filtering
-      if (tabId === 'college') delete fullRow['Selected College'];
-      if (tabId === 'admission') delete fullRow['Admission Type'];
-      if (tabId === 'gender') delete fullRow['Gender'];
+      if (filters.dateFrom) metaRows.push([`From Date : ${formatDateDisplay(filters.dateFrom)}`]);
+      if (filters.dateTo) metaRows.push([`To Date : ${formatDateDisplay(filters.dateTo)}`]);
+      
+      if (role === 'college') {
+        metaRows.push([`College : (${user.id}) ${user.name}`]);
+      } else if (tabId === 'college' && filters.collegeCode) {
+        const col = colleges.find(c => c.value === filters.collegeCode);
+        metaRows.push([`College : ${col ? col.label : filters.collegeCode}`]);
+      }
+      if (tabId === 'admission' && filters.appType) metaRows.push([`Admission Type : ${filters.appType}`]);
+      if (tabId === 'gender' && filters.gender) metaRows.push([`Gender : ${filters.gender}`]);
 
-      return fullRow;
-    });
+      metaRows.push([`Total Applications : ${res.data.tableData.total}`]);
+      metaRows.push([]);
+      metaRows.push([`Exported On: ${formatDateTime(new Date())}`]);
+      metaRows.push([]);
 
-    const ws = XLSX.utils.json_to_sheet(excelRows, { origin: metaRows.length });
-    
-    // Add metaRows to the top
-    XLSX.utils.sheet_add_aoa(ws, metaRows, { origin: 'A1' });
+      // 2. Prepare Table Data
+      const excelRows = allData.map((row, idx) => {
+        const fullRow = {
+          'S.No': idx + 1,
+          'Application No': row.applicationNo === '—' ? 'Not Available' : row.applicationNo,
+          'Admission Type': row.appType,
+          'Student Name': row.studentName,
+          'Gender': row.gender,
+          'Mobile Number': row.mobile,
+          'District': row.district,
+          'Selected College': mapCollegeCodesToNames(row.collegeSelected),
+          'Payment Details': row.paymentDetails,
+          'Application Date': row.createdAt,
+          'Status': row.status
+        };
+        if (tabId === 'college') delete fullRow['Selected College'];
+        if (tabId === 'admission') delete fullRow['Admission Type'];
+        if (tabId === 'gender') delete fullRow['Gender'];
+        return fullRow;
+      });
 
-    // Apply some basic styling (merging headers)
-    ws['!merges'] = [
-      { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }, // Directorate title
-      { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }  // Subtitle
-    ];
+      const ws = XLSX.utils.json_to_sheet(excelRows, { origin: metaRows.length });
+      XLSX.utils.sheet_add_aoa(ws, metaRows, { origin: 'A1' });
+      ws['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }
+      ];
 
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Report');
-    XLSX.writeFile(wb, `dote-${tabId}-report-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Report');
+      XLSX.writeFile(wb, `dote-${tabId}-report-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      toast.update(loadingToast, { render: 'Excel exported successfully', type: 'success', isLoading: false, autoClose: 3000 });
+    } catch (e) {
+      console.error(e);
+      toast.update(loadingToast, { render: 'Export failed', type: 'error', isLoading: false, autoClose: 3000 });
+    }
   };
 
-  const handleExportPDF = (tabId) => {
-    const data = tabStates[tabId].rows;
-    if (!data.length) return toast.info('No data to export');
+  const handleExportPDF = async (tabId) => {
+    const loadingToast = toast.loading(`Preparing ${tabId} PDF report...`);
+    try {
+      const filters = tabStates[tabId].filters;
+      const tabLabel = TABS.find(t => t.id === tabId).label;
+      
+      // Fetch all records for export
+      const params = new URLSearchParams();
+      params.append('type', tabId);
+      params.append('page', 1);
+      params.append('limit', 100000);
+      
+      const { dateFrom, dateTo, search, submittedOnly, collegeCode, appType, gender } = filters;
+      if (dateFrom) params.append('dateFrom', dateFrom);
+      if (dateTo) params.append('dateTo', dateTo);
+      if (search) params.append('search', search);
+      if (submittedOnly) params.append('submittedOnly', 'true');
+      if (tabId === 'college' && collegeCode) params.append('college', collegeCode);
+      if (tabId === 'admission' && appType) params.append('appType', appType);
+      if (tabId === 'gender' && gender) params.append('gender', gender);
 
-    const filters = tabStates[tabId].filters;
-    const tabLabel = TABS.find(t => t.id === tabId).label;
-    const doc = new jsPDF('landscape');
+      const res = await axios.get(`${apiBase}/unified?${params.toString()}`, { withCredentials: true });
+      const allData = res.data.success ? res.data.tableData.rows : [];
 
-    // 1. Header Section
-    // Logo
-    doc.addImage(govtLogo, 'PNG', 15, 10, 20, 20);
-    
-    // Main Heading
-    doc.setFontSize(18);
-    doc.setFont('helvetica', 'bold');
-    doc.text('Directorate of Technical Education', 40, 18);
-
-    // Sub Heading
-    doc.setFontSize(14);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`${tabLabel} Report`, 40, 26);
-
-    // 2. Filter Details
-    doc.setFontSize(9);
-    let currentY = 40;
-    
-    const addFilterLine = (label, val) => {
-      if (val) {
-        doc.text(`${label}: ${val}`, 15, currentY);
-        currentY += 5;
+      if (!allData.length) {
+        toast.update(loadingToast, { render: 'No data to export', type: 'info', isLoading: false, autoClose: 3000 });
+        return;
       }
-    };
 
-    const formatDateDisplay = (dateStr) => {
-      if (!dateStr) return '';
-      const [y, m, d] = dateStr.split('-');
-      return `${d}-${m}-${y}`;
-    };
+      const doc = new jsPDF('landscape');
+      doc.addImage(govtLogo, 'PNG', 15, 10, 20, 20);
+      doc.setFontSize(18);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Directorate of Technical Education', 40, 18);
+      doc.setFontSize(14);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`${tabLabel} Report`, 40, 26);
 
-    addFilterLine('From Date', formatDateDisplay(filters.dateFrom));
-    addFilterLine('To Date', formatDateDisplay(filters.dateTo));
+      doc.setFontSize(9);
+      let currentY = 40;
+      const addFilterLine = (label, val) => {
+        if (val) {
+          doc.text(`${label}: ${val}`, 15, currentY);
+          currentY += 5;
+        }
+      };
 
-    if (tabId === 'college' && filters.collegeCode) {
-      const col = colleges.find(c => c.value === filters.collegeCode);
-      addFilterLine('College', col ? col.label : filters.collegeCode);
-    }
-    if (tabId === 'admission' && filters.appType) addFilterLine('Admission Type', filters.appType);
-    if (tabId === 'gender' && filters.gender) addFilterLine('Gender', filters.gender);
+      const formatDateDisplay = (dateStr) => {
+        if (!dateStr) return '';
+        const [y, m, d] = dateStr.split('-');
+        return `${d}-${m}-${y}`;
+      };
 
-    addFilterLine('Total Application', tabStates[tabId].total);
-    addFilterLine('Exported On', formatDateTime(new Date()));
+      addFilterLine('From Date', formatDateDisplay(filters.dateFrom));
+      addFilterLine('To Date', formatDateDisplay(filters.dateTo));
+      
+      if (role === 'college') {
+        addFilterLine('College', `(${user.id}) ${user.name}`);
+      } else if (tabId === 'college' && filters.collegeCode) {
+        const col = colleges.find(c => c.value === filters.collegeCode);
+        addFilterLine('College', col ? col.label : filters.collegeCode);
+      }
+      if (tabId === 'admission' && filters.appType) addFilterLine('Admission Type', filters.appType);
+      if (tabId === 'gender' && filters.gender) addFilterLine('Gender', filters.gender);
 
-    // 3. Table Section
-    const tableColumns = [
-      { header: 'S.No', dataKey: 'sno' },
-      { header: 'Application No', dataKey: 'appNo' },
-      { header: 'Admission Type', dataKey: 'admType' },
-      { header: 'Student Name', dataKey: 'name' },
-      { header: 'Gender', dataKey: 'gender' },
-      { header: 'Mobile Number', dataKey: 'mobile' },
-      { header: 'District', dataKey: 'district' },
-      { header: 'Selected College', dataKey: 'college' },
-      { header: 'Application Date', dataKey: 'date' },
-      { header: 'Status', dataKey: 'status' }
-    ].filter(col => {
-      if (tabId === 'college' && col.dataKey === 'college') return false;
-      if (tabId === 'admission' && col.dataKey === 'admType') return false;
-      if (tabId === 'gender' && col.dataKey === 'gender') return false;
-      return true;
-    });
+      addFilterLine('Total Application', res.data.tableData.total);
+      addFilterLine('Exported On', formatDateTime(new Date()));
 
-    const tableRows = data.map((row, idx) => {
-      const r = {
+      const tableColumns = [
+        { header: 'S.No', dataKey: 'sno' },
+        { header: 'Application No', dataKey: 'appNo' },
+        { header: 'Admission Type', dataKey: 'admType' },
+        { header: 'Student Name', dataKey: 'name' },
+        { header: 'Gender', dataKey: 'gender' },
+        { header: 'Mobile Number', dataKey: 'mobile' },
+        { header: 'District', dataKey: 'district' },
+        { header: 'Selected College', dataKey: 'college' },
+        { header: 'Payment Details', dataKey: 'payment' },
+        { header: 'Application Date', dataKey: 'date' },
+        { header: 'Status', dataKey: 'status' }
+      ].filter(col => {
+        if (tabId === 'college' && col.dataKey === 'college') return false;
+        if (tabId === 'admission' && col.dataKey === 'admType') return false;
+        if (tabId === 'gender' && col.dataKey === 'gender') return false;
+        return true;
+      });
+
+      const tableRows = allData.map((row, idx) => ({
         sno: idx + 1,
         appNo: row.applicationNo === '—' ? 'Not Available' : row.applicationNo,
         admType: row.appType,
@@ -398,49 +452,59 @@ const Reports = ({ role }) => {
         mobile: row.mobile,
         district: row.district,
         college: mapCollegeCodesToNames(row.collegeSelected),
+        payment: row.paymentDetails,
         date: row.createdAt,
         status: row.status === '—' ? 'Draft' : row.status
-      };
-      return r;
-    });
+      }));
 
-    autoTable(doc, {
-      startY: currentY + 5,
-      columns: tableColumns,
-      body: tableRows,
-      theme: 'grid',
-      styles: {
-        fontSize: 8,
-        cellPadding: 3,
-        lineColor: [0, 0, 0],
-        lineWidth: 0.1,
-        textColor: [0, 0, 0],
-        font: 'helvetica'
-      },
-      headStyles: {
-        fillColor: [240, 240, 240],
-        textColor: [0, 0, 0],
-        fontStyle: 'bold',
-        lineWidth: 0.2
-      },
-      columnStyles: {
-        sno: { cellWidth: 10 },
-        appNo: { cellWidth: 30 },
-        name: { cellWidth: 40 },
-        college: { cellWidth: 60 }
-      },
-      margin: { top: 15, left: 15, right: 15, bottom: 15 },
-      didDrawPage: (data) => {
-        // Footer (Page Number)
-        const str = 'Page ' + doc.internal.getNumberOfPages();
-        doc.setFontSize(8);
-        const pageSize = doc.internal.pageSize;
-        const pageHeight = pageSize.height ? pageSize.height : pageSize.getHeight();
-        doc.text(str, data.settings.margin.left, pageHeight - 10);
-      }
-    });
+      autoTable(doc, {
+        startY: currentY + 5,
+        columns: tableColumns,
+        body: tableRows,
+        theme: 'grid',
+        styles: { 
+          fontSize: 7, 
+          cellPadding: 2, 
+          lineColor: [0, 0, 0], 
+          lineWidth: 0.1, 
+          textColor: [0, 0, 0], 
+          font: 'helvetica',
+          valign: 'middle'
+        },
+        headStyles: { 
+          fillColor: [240, 240, 240], 
+          textColor: [0, 0, 0], 
+          fontStyle: 'bold', 
+          lineWidth: 0.2,
+          halign: 'center'
+        },
+        columnStyles: { 
+          sno: { cellWidth: 8, halign: 'center' },
+          appNo: { cellWidth: 28 },
+          admType: { cellWidth: 25 },
+          name: { cellWidth: 35 },
+          gender: { cellWidth: 15 },
+          mobile: { cellWidth: 22 },
+          district: { cellWidth: 25 },
+          college: { cellWidth: 50 },
+          payment: { cellWidth: 25 },
+          date: { cellWidth: 20 },
+          status: { cellWidth: 20 }
+        },
+        margin: { top: 15, left: 10, right: 10, bottom: 15 },
+        didDrawPage: (data) => {
+          const str = 'Page ' + doc.internal.getNumberOfPages();
+          doc.setFontSize(8);
+          doc.text(str, data.settings.margin.left, doc.internal.pageSize.height - 10);
+        }
+      });
 
-    doc.save(`dote-${tabId}-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+      doc.save(`dote-${tabId}-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+      toast.update(loadingToast, { render: 'PDF exported successfully', type: 'success', isLoading: false, autoClose: 3000 });
+    } catch (e) {
+      console.error(e);
+      toast.update(loadingToast, { render: 'Export failed', type: 'error', isLoading: false, autoClose: 3000 });
+    }
   };
 
   const columns = useMemo(() => [
@@ -517,6 +581,19 @@ const Reports = ({ role }) => {
       render: (val) => <span className="text-xs text-slate-500">{val || '—'}</span>
     },
     {
+      header: "Payment Details",
+      accessor: "paymentDetails",
+      width: "150px",
+      render: (val) => {
+        const isPaid = String(val).startsWith('Paid');
+        return (
+          <span className={`text-[10px] font-black uppercase ${isPaid ? 'text-emerald-600' : 'text-rose-500'}`}>
+            {val}
+          </span>
+        );
+      }
+    },
+    {
       header: "Status",
       accessor: "status",
       width: "120px",
@@ -587,7 +664,7 @@ const Reports = ({ role }) => {
             </div>
 
             <ReportTabs 
-              tabs={TABS} 
+              tabs={filteredTabs} 
               activeTab={activeTab} 
               onChange={handleTabChange} 
             />
@@ -603,7 +680,7 @@ const Reports = ({ role }) => {
               className="space-y-6"
             >
               <ReportFilters 
-                title={`${TABS.find(t => t.id === activeTab).label} Report`}
+                title={`${filteredTabs.find(t => t.id === activeTab).label} Report`}
                 type={activeTab}
                 filters={tabStates[activeTab].filters}
                 masterData={{ colleges, loadingColleges }}
@@ -625,6 +702,19 @@ const Reports = ({ role }) => {
                   pageSize={tabStates[activeTab].limit}
                   onPageChange={(p) => handlePageChange(activeTab, p)}
                   onPageSizeChange={(s) => handlePageSizeChange(activeTab, s)}
+                  onSearch={(q) => {
+                    handleFilterChange(activeTab, 'search', q);
+                    // No need to call handleSearch directly as filter change + page/limit change will trigger the effect
+                    // But we want to trigger it immediately for search
+                    setTabStates(prev => ({ 
+                      ...prev, 
+                      [activeTab]: { 
+                        ...prev[activeTab], 
+                        page: 1, 
+                        filters: { ...prev[activeTab].filters, search: q } 
+                      } 
+                    }));
+                  }}
                   isLoading={tabStates[activeTab].loading}
                   showToolbar={true}
                   showSelection={false}
