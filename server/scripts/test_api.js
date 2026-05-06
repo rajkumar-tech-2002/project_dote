@@ -21,7 +21,7 @@ async function f() {
     command: 'getPendingOrders',
     request_type: 'JSON',
     response_type: 'JSON',
-    version: '1.0'
+    version: '1.1'
   });
   
   try {
