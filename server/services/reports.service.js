@@ -2,9 +2,7 @@ const db = require('../config/db.config');
 const XLSX = require('xlsx');
 
 // Updated to strictly match your student_master table
-const PAYMENT_AMOUNT_COL = 'payment_amount';
 const APP_STATUS_COL = 'application_status';
-const SUCCESS_PAYMENT_STATES = ['paid', 'success', 'successful', 'completed', 'captured', 'submitted', 'verified'];
 
 exports.TYPE_LABELS = {
   date: 'Date',
@@ -61,8 +59,35 @@ exports.parseFilters = (query) => {
   const appStatus = ['all', 'submitted', 'draft'].includes(rawAppStatus)
     ? rawAppStatus
     : (submittedOnly ? 'submitted' : 'all');
-  return { dateFrom, dateTo, submittedOnly: appStatus === 'submitted', appStatus, paidOnly: paymentStatus === 'paid', paymentStatus };
+  
+  const appType = query.appType || query.admissionType || null;
+  const college = query.college || query.insCode || null;
+
+  return { 
+    dateFrom, 
+    dateTo, 
+    submittedOnly: appStatus === 'submitted', 
+    appStatus, 
+    paidOnly: paymentStatus === 'paid', 
+    paymentStatus,
+    appType,
+    college
+  };
 };
+
+function buildDateCondition(field, from, to, params) {
+  if (from && to) {
+    params.push(from, to);
+    return `DATE(${field}) BETWEEN ? AND ?`;
+  } else if (from) {
+    params.push(from);
+    return `DATE(${field}) >= ?`;
+  } else if (to) {
+    params.push(to);
+    return `DATE(${field}) <= ?`;
+  }
+  return null;
+}
 
 function applyApplicationStatusFilter(whereParts, appStatus) {
   if (appStatus === 'submitted') {
@@ -77,11 +102,10 @@ function applyPaymentStatusFilter(whereParts, paymentStatus, paidOnlyFallback = 
     ? String(paymentStatus || '').toLowerCase()
     : (paidOnlyFallback ? 'paid' : 'all');
 
-  const successStates = SUCCESS_PAYMENT_STATES.map(s => `'${s}'`).join(', ');
   if (normalized === 'paid') {
-    whereParts.push(`LOWER(COALESCE(${APP_STATUS_COL}, '')) IN (${successStates})`);
+    whereParts.push("(payment_order_id IS NOT NULL AND TRIM(payment_order_id) <> '' AND payment_amount IS NOT NULL)");
   } else if (normalized === 'pending') {
-    whereParts.push(`LOWER(COALESCE(${APP_STATUS_COL}, '')) NOT IN (${successStates})`);
+    whereParts.push("(payment_order_id IS NULL OR TRIM(payment_order_id) = '' OR payment_amount IS NULL)");
   }
 
   return normalized;
@@ -384,90 +408,156 @@ exports.buildReportXlsxBuffer = (rows, type, filters, note, fileSlug, scopeLabel
 
 /** 5. Consolidated Polytechnic Report */
 exports.fetchConsolidatedPolytechnicReport = async (filters) => {
-  let whereParts = ['1=1'];
-  let params = [];
+  const { dateFrom, dateTo, submittedOnly, appType, college } = filters;
+  let regParams = [];
+  let payParams = [];
 
-  if (filters.dateFrom) {
-    whereParts.push('DATE(created_at) >= ?');
-    params.push(filters.dateFrom);
-  }
-  if (filters.dateTo) {
-    whereParts.push('DATE(created_at) <= ?');
-    params.push(filters.dateTo);
-  }
-  if (filters.submittedOnly) {
-    whereParts.push("(LOWER(COALESCE(application_status, '')) = 'submitted' OR (application_no IS NOT NULL AND TRIM(application_no) <> ''))");
+  let regWhere = ['created_at IS NOT NULL'];
+  let payWhere = ["payment_date IS NOT NULL AND payment_order_id IS NOT NULL AND TRIM(payment_order_id) <> '' AND payment_amount IS NOT NULL"];
+
+  if (submittedOnly) {
+    regWhere.push("application_status = 'Submitted'");
+    payWhere.push("application_status = 'Submitted'");
   }
 
-  const where = whereParts.join(' AND ');
+  if (appType) {
+    regWhere.push("admission_type = ?");
+    regParams.push(appType);
+    payWhere.push("admission_type = ?");
+    payParams.push(appType);
+  }
 
-  const [rows] = await db.query(
-    `SELECT 
-        admission_type, 
-        DATE(created_at) as reg_date, 
-        COUNT(*) as total_registration,
-        SUM(CASE WHEN LOWER(application_status) = 'submitted' THEN 1 ELSE 0 END) as payment_done
-     FROM student_master
-     WHERE ${where}
-     GROUP BY admission_type, reg_date
-     ORDER BY reg_date ASC, admission_type ASC`,
-    params
-  );
+  if (college) {
+    regWhere.push("college_choices LIKE ?");
+    regParams.push(`%${college}%`);
+    payWhere.push("college_choices LIKE ?");
+    payParams.push(`%${college}%`);
+  }
+
+  const regDateCond = buildDateCondition('created_at', dateFrom, dateTo, regParams);
+  if (regDateCond) regWhere.push(regDateCond);
+
+  const payDateCond = buildDateCondition('payment_date', dateFrom, dateTo, payParams);
+  if (payDateCond) payWhere.push(payDateCond);
+
+  const query = `
+    SELECT 
+      admission_type, 
+      report_date, 
+      SUM(is_reg) as total_registration, 
+      SUM(is_pay) as payment_done
+    FROM (
+      SELECT admission_type, DATE(created_at) as report_date, 1 as is_reg, 0 as is_pay
+      FROM student_master
+      WHERE ${regWhere.join(' AND ')}
+      
+      UNION ALL
+      
+      SELECT admission_type, DATE(payment_date) as report_date, 0 as is_reg, 1 as is_pay
+      FROM student_master
+      WHERE ${payWhere.join(' AND ')}
+    ) as combined
+    GROUP BY admission_type, report_date
+    ORDER BY report_date ASC, admission_type ASC
+  `;
+
+  const [rows] = await db.query(query, [...regParams, ...payParams]);
 
   return rows.map(r => ({
     admissionType: r.admission_type || '—',
-    date: formatDateLabel(r.reg_date),
-    totalRegistrationCount: r.total_registration,
-    paymentDoneCount: r.payment_done
+    date: formatDateLabel(r.report_date),
+    totalRegistrationCount: Number(r.total_registration),
+    paymentDoneCount: Number(r.payment_done)
   }));
 };
 
 /** 6. Consolidated Registration College Wise */
 exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
-  let whereParts = ['sm.id IS NOT NULL']; // Ensure we only get joined records or handle nulls
-  let params = [];
+  const { dateFrom, dateTo, submittedOnly, appType, college } = filters;
+  let regParams = [];
+  let payParams = [];
 
-  if (filters.dateFrom) {
-    whereParts.push('DATE(sm.created_at) >= ?');
-    params.push(filters.dateFrom);
-  }
-  if (filters.dateTo) {
-    whereParts.push('DATE(sm.created_at) <= ?');
-    params.push(filters.dateTo);
-  }
-  if (filters.submittedOnly) {
-    whereParts.push("(LOWER(COALESCE(sm.application_status, '')) = 'submitted' OR (sm.application_no IS NOT NULL AND TRIM(sm.application_no) <> ''))");
+  let regWhere = ['sm.created_at IS NOT NULL'];
+  let payWhere = ["sm.payment_date IS NOT NULL AND sm.payment_order_id IS NOT NULL AND TRIM(sm.payment_order_id) <> '' AND sm.payment_amount IS NOT NULL"];
+
+  if (submittedOnly) {
+    regWhere.push("sm.application_status = 'Submitted'");
+    payWhere.push("sm.application_status = 'Submitted'");
   }
 
-  const where = whereParts.join(' AND ');
+  if (appType) {
+    regWhere.push("sm.admission_type = ?");
+    regParams.push(appType);
+    payWhere.push("sm.admission_type = ?");
+    payParams.push(appType);
+  }
 
-  // Note: Using a subquery or join with JSON search might be tricky depending on MySQL version.
-  const [rows] = await db.query(
-    `SELECT 
-        im.ins_name, 
-        im.ins_code, 
-        im.ins_district,
-        im.ins_sanctioned_intake,
-        DATE(sm.created_at) as reg_date,
-        SUM(CASE WHEN sm.admission_type = 'First Year' THEN 1 ELSE 0 END) as fy_reg,
-        SUM(CASE WHEN sm.admission_type = 'First Year' AND LOWER(sm.application_status) = 'submitted' THEN 1 ELSE 0 END) as fy_pay,
-        SUM(CASE WHEN sm.admission_type = 'Part Time' THEN 1 ELSE 0 END) as pt_reg,
-        SUM(CASE WHEN sm.admission_type = 'Part Time' AND LOWER(sm.application_status) = 'submitted' THEN 1 ELSE 0 END) as pt_pay,
-        SUM(CASE WHEN sm.admission_type = 'Lateral Entry' THEN 1 ELSE 0 END) as le_reg,
-        SUM(CASE WHEN sm.admission_type = 'Lateral Entry' AND LOWER(sm.application_status) = 'submitted' THEN 1 ELSE 0 END) as le_pay
-     FROM institution_master im
-     LEFT JOIN student_master sm ON sm.college_choices LIKE CONCAT('%"', im.ins_code, '"%') AND (${where.replace(/sm\./g, 'sm.') || '1=1'})
-     GROUP BY im.ins_name, im.ins_code, im.ins_district, im.ins_sanctioned_intake, reg_date
-     ORDER BY im.ins_code ASC, reg_date ASC`,
-    params
-  );
+  // If a specific college is selected, we filter the institutions list too, or just the students?
+  // Usually, we want the row for that college.
+  let imWhere = '1=1';
+  let imParams = [];
+  if (college) {
+    imWhere = "im.ins_code = ?";
+    imParams.push(college);
+  }
+
+  const regDateCond = buildDateCondition('sm.created_at', dateFrom, dateTo, regParams);
+  if (regDateCond) regWhere.push(regDateCond);
+
+  const payDateCond = buildDateCondition('sm.payment_date', dateFrom, dateTo, payParams);
+  if (payDateCond) payWhere.push(payDateCond);
+
+  const query = `
+    SELECT 
+      im.ins_name, 
+      im.ins_code, 
+      im.ins_district,
+      im.ins_sanctioned_intake,
+      report_date,
+      SUM(fy_reg) as fy_reg, SUM(fy_pay) as fy_pay,
+      SUM(pt_reg) as pt_reg, SUM(pt_pay) as pt_pay,
+      SUM(le_reg) as le_reg, SUM(le_pay) as le_pay
+    FROM institution_master im
+    JOIN (
+      SELECT 
+        sm.college_choices,
+        DATE(sm.created_at) as report_date,
+        (CASE WHEN sm.admission_type = 'First Year' THEN 1 ELSE 0 END) as fy_reg,
+        0 as fy_pay,
+        (CASE WHEN sm.admission_type = 'Part Time' THEN 1 ELSE 0 END) as pt_reg,
+        0 as pt_pay,
+        (CASE WHEN sm.admission_type = 'Lateral Entry' THEN 1 ELSE 0 END) as le_reg,
+        0 as le_pay
+      FROM student_master sm
+      WHERE ${regWhere.join(' AND ')}
+
+      UNION ALL
+
+      SELECT 
+        sm.college_choices,
+        DATE(sm.payment_date) as report_date,
+        0 as fy_reg,
+        (CASE WHEN sm.admission_type = 'First Year' THEN 1 ELSE 0 END) as fy_pay,
+        0 as pt_reg,
+        (CASE WHEN sm.admission_type = 'Part Time' THEN 1 ELSE 0 END) as pt_pay,
+        0 as le_reg,
+        (CASE WHEN sm.admission_type = 'Lateral Entry' THEN 1 ELSE 0 END) as le_pay
+      FROM student_master sm
+      WHERE ${payWhere.join(' AND ')}
+    ) as sm ON sm.college_choices LIKE CONCAT('%"', im.ins_code, '"%')
+    WHERE ${imWhere}
+    GROUP BY im.ins_code, im.ins_name, im.ins_district, im.ins_sanctioned_intake, report_date
+    ORDER BY im.ins_code ASC, report_date ASC
+  `;
+
+  const [rows] = await db.query(query, [...regParams, ...payParams, ...imParams]);
 
   return rows.map(r => ({
     collegeName: r.ins_name,
     collegeCode: r.ins_code,
     district: r.ins_district || '—',
     intake: r.ins_sanctioned_intake,
-    date: r.reg_date ? formatDateLabel(r.reg_date) : '—',
+    date: r.report_date ? formatDateLabel(r.report_date) : '—',
     fyReg: Number(r.fy_reg) || 0,
     fyPay: Number(r.fy_pay) || 0,
     ptReg: Number(r.pt_reg) || 0,
