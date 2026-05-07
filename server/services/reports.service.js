@@ -413,15 +413,14 @@ exports.fetchConsolidatedPolytechnicReport = async (filters) => {
   let regParams = [];
   let payParams = [];
 
-  const statusPart = "(LOWER(application_status) = 'submitted' OR (application_no IS NOT NULL AND TRIM(application_no) <> ''))";
-  const payStatusPart = "LOWER(application_status) = 'submitted'";
+  const statusPart = "LOWER(application_status) = 'submitted'";
   
   let regWhere = ['created_at IS NOT NULL'];
   let payWhere = [
     "payment_date IS NOT NULL",
     "payment_order_id IS NOT NULL AND TRIM(payment_order_id) <> ''",
     "payment_amount IS NOT NULL AND payment_amount > 0",
-    payStatusPart
+    statusPart
   ];
 
   if (submittedOnly) {
@@ -485,15 +484,14 @@ exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
   let regParams = [];
   let payParams = [];
 
-  const statusPart = "(LOWER(sm.application_status) = 'submitted' OR (sm.application_no IS NOT NULL AND TRIM(sm.application_no) <> ''))";
-  const payStatusPart = "LOWER(sm.application_status) = 'submitted'";
+  const statusPart = "LOWER(sm.application_status) = 'submitted'";
 
   let regWhere = ['sm.created_at IS NOT NULL'];
   let payWhere = [
     "sm.payment_date IS NOT NULL",
     "sm.payment_order_id IS NOT NULL AND TRIM(sm.payment_order_id) <> ''",
     "sm.payment_amount IS NOT NULL AND sm.payment_amount > 0",
-    payStatusPart
+    statusPart
   ];
 
   if (submittedOnly) {
