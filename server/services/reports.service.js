@@ -56,9 +56,10 @@ exports.parseFilters = (query) => {
     ? rawPaymentStatus
     : (paidOnly ? 'paid' : 'all');
   const rawAppStatus = String(query.appStatus || '').toLowerCase();
-  const appStatus = ['all', 'submitted', 'draft'].includes(rawAppStatus)
-    ? rawAppStatus
-    : (submittedOnly ? 'submitted' : 'all');
+  // If submittedOnly checkbox is true, we force appStatus to 'submitted' unless explicitly set to something else
+  const appStatus = (submittedOnly && rawAppStatus !== 'draft') 
+    ? 'submitted' 
+    : (['all', 'submitted', 'draft'].includes(rawAppStatus) ? rawAppStatus : 'all');
   
   const appType = query.appType || query.admissionType || null;
   const college = query.college || query.insCode || null;
@@ -416,8 +417,9 @@ exports.fetchConsolidatedPolytechnicReport = async (filters) => {
   let payWhere = ["payment_date IS NOT NULL AND payment_order_id IS NOT NULL AND TRIM(payment_order_id) <> '' AND payment_amount IS NOT NULL"];
 
   if (submittedOnly) {
-    regWhere.push("application_status = 'Submitted'");
-    payWhere.push("application_status = 'Submitted'");
+    const statusPart = "(LOWER(application_status) = 'submitted' OR (application_no IS NOT NULL AND TRIM(application_no) <> ''))";
+    regWhere.push(statusPart);
+    payWhere.push(statusPart);
   }
 
   if (appType) {
@@ -481,8 +483,9 @@ exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
   let payWhere = ["sm.payment_date IS NOT NULL AND sm.payment_order_id IS NOT NULL AND TRIM(sm.payment_order_id) <> '' AND sm.payment_amount IS NOT NULL"];
 
   if (submittedOnly) {
-    regWhere.push("sm.application_status = 'Submitted'");
-    payWhere.push("sm.application_status = 'Submitted'");
+    const statusPart = "(LOWER(sm.application_status) = 'submitted' OR (sm.application_no IS NOT NULL AND TRIM(sm.application_no) <> ''))";
+    regWhere.push(statusPart);
+    payWhere.push(statusPart);
   }
 
   if (appType) {
