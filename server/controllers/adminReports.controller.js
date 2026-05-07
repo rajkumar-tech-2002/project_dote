@@ -3,6 +3,8 @@ const {
   fetchReportData,
   fetchUnifiedReportData,
   buildReportXlsxBuffer,
+  fetchConsolidatedPolytechnicReport,
+  fetchConsolidatedCollegeWiseReport,
   TYPE_LABELS,
   REPORT_TYPES_ADMIN,
 } = require('../services/reports.service');
@@ -64,9 +66,33 @@ const exportApplicationReport = async (req, res) => {
   }
 };
 
+const getConsolidatedPolytechnicReport = async (req, res) => {
+  try {
+    const filters = parseFilters(req.query);
+    const rows = await fetchConsolidatedPolytechnicReport(filters);
+    res.json({ success: true, rows });
+  } catch (err) {
+    console.error('Consolidated polytechnic report error:', err);
+    res.status(500).json({ message: err.message || 'Failed to fetch report' });
+  }
+};
+
+const getConsolidatedCollegeWiseReport = async (req, res) => {
+  try {
+    const filters = parseFilters(req.query);
+    const rows = await fetchConsolidatedCollegeWiseReport(filters);
+    res.json({ success: true, rows });
+  } catch (err) {
+    console.error('Consolidated college wise report error:', err);
+    res.status(500).json({ message: err.message || 'Failed to fetch report' });
+  }
+};
+
 module.exports = {
   getApplicationReports,
   getUnifiedReport,
   exportApplicationReport,
+  getConsolidatedPolytechnicReport,
+  getConsolidatedCollegeWiseReport,
   REPORT_TYPES: REPORT_TYPES_ADMIN,
 };

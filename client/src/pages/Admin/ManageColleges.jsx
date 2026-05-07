@@ -32,7 +32,8 @@ const initialFormData = {
   ins_principal_contact_number: '',
   ins_email_id_office: '',
   ins_email_id_principal: '',
-  ins_web_url: ''
+  ins_web_url: '',
+  ins_sanctioned_intake: ''
 };
 
 const ManageColleges = () => {
@@ -303,7 +304,7 @@ const ManageColleges = () => {
       'ins_code', 'ins_name', 'ins_type', 'ins_type_id', 
       'ins_male_hostel', 'ins_female_hostel', 'ins_category',
       'ins_status', 'ins_district', 'ins_city', 'ins_state', 
-      'ins_country', 'ins_pincode'
+      'ins_country', 'ins_pincode', 'ins_sanctioned_intake'
     ];
 
     requiredFields.forEach(field => {
@@ -386,6 +387,7 @@ const ManageColleges = () => {
       ins_email_id_office: college.ins_email_id_office || '',
       ins_email_id_principal: college.ins_email_id_principal || '',
       ins_web_url: college.ins_web_url || '',
+      ins_sanctioned_intake: college.ins_sanctioned_intake || 0,
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -497,6 +499,16 @@ const ManageColleges = () => {
                   </FormField>
                   <FormField label="Institution Type ID" required error={errors.ins_type_id}>
                     <input type="number" name="ins_type_id" value={formData.ins_type_id} onChange={handleInputChange} placeholder="e.g. 1" className="input-field" />
+                  </FormField>
+                  <FormField label="Total Sanctioned Intake" required error={errors.ins_sanctioned_intake}>
+                    <input 
+                      type="number" 
+                      name="ins_sanctioned_intake" 
+                      value={formData.ins_sanctioned_intake} 
+                      onChange={handleInputChange} 
+                      placeholder="e.g. 500" 
+                      className="input-field" 
+                    />
                   </FormField>
                   <FormField label="Institution Category" required error={errors.ins_category}>
                     <select name="ins_category" value={formData.ins_category} onChange={handleInputChange} className="input-field">

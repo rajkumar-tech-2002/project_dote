@@ -12,6 +12,8 @@ import CommonReports from '../pages/Common/Reports';
 import StudentApplications from '../pages/Admin/StudentApplications';
 import StudentApplicationReport from '../pages/Admin/StudentApplicationReport';
 import CommonReportPreview from '../pages/Common/ReportPreview';
+import ConsolidatedPolytechnicReport from '../pages/Admin/Reports/ConsolidatedPolytechnicReport';
+import ConsolidatedCollegeWiseReport from '../pages/Admin/Reports/ConsolidatedCollegeWiseReport';
 import CollegeDashboard from '../pages/College/Dashboard';
 import ApplicationsList from '../pages/College/ApplicationsList';
 import ApplicationDetail from '../pages/College/ApplicationDetail';
@@ -40,6 +42,8 @@ const AppRoutes = () => {
         <Route path="/admin/payments" element={<AdminPayments />} />
         <Route path="/admin/reports" element={<CommonReports role="admin" />} />
         <Route path="/admin/reports/preview" element={<CommonReportPreview role="admin" />} />
+        <Route path="/admin/reports/polytechnic" element={<ConsolidatedPolytechnicReport />} />
+        <Route path="/admin/reports/college-wise" element={<ConsolidatedCollegeWiseReport />} />
       </Route>
 
       {/* College Routes */}

@@ -381,3 +381,92 @@ exports.buildReportXlsxBuffer = (rows, type, filters, note, fileSlug, scopeLabel
   const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   return { buffer: buf, filename: `${fileSlug}-${type}-${new Date().toISOString().slice(0, 10)}.xlsx` };
 };
+
+/** 5. Consolidated Polytechnic Report */
+exports.fetchConsolidatedPolytechnicReport = async (filters) => {
+  let whereParts = ['1=1'];
+  let params = [];
+
+  if (filters.dateFrom) {
+    whereParts.push('DATE(created_at) >= ?');
+    params.push(filters.dateFrom);
+  }
+  if (filters.dateTo) {
+    whereParts.push('DATE(created_at) <= ?');
+    params.push(filters.dateTo);
+  }
+
+  const where = whereParts.join(' AND ');
+
+  const [rows] = await db.query(
+    `SELECT 
+        admission_type, 
+        DATE(created_at) as reg_date, 
+        COUNT(*) as total_registration,
+        SUM(CASE WHEN LOWER(application_status) = 'submitted' THEN 1 ELSE 0 END) as payment_done
+     FROM student_master
+     WHERE ${where}
+     GROUP BY admission_type, DATE(created_at)
+     ORDER BY DATE(created_at) ASC, admission_type ASC`,
+    params
+  );
+
+  return rows.map(r => ({
+    admissionType: r.admission_type || '—',
+    date: formatDateLabel(r.reg_date),
+    totalRegistrationCount: r.total_registration,
+    paymentDoneCount: r.payment_done
+  }));
+};
+
+/** 6. Consolidated Registration College Wise */
+exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
+  let whereParts = ['sm.id IS NOT NULL']; // Ensure we only get joined records or handle nulls
+  let params = [];
+
+  if (filters.dateFrom) {
+    whereParts.push('DATE(sm.created_at) >= ?');
+    params.push(filters.dateFrom);
+  }
+  if (filters.dateTo) {
+    whereParts.push('DATE(sm.created_at) <= ?');
+    params.push(filters.dateTo);
+  }
+
+  const where = whereParts.join(' AND ');
+
+  // Note: Using a subquery or join with JSON search might be tricky depending on MySQL version.
+  const [rows] = await db.query(
+    `SELECT 
+        im.ins_name, 
+        im.ins_code, 
+        im.ins_district,
+        im.ins_sanctioned_intake,
+        DATE(sm.created_at) as reg_date,
+        SUM(CASE WHEN sm.admission_type = 'First Year' THEN 1 ELSE 0 END) as fy_reg,
+        SUM(CASE WHEN sm.admission_type = 'First Year' AND LOWER(sm.application_status) = 'submitted' THEN 1 ELSE 0 END) as fy_pay,
+        SUM(CASE WHEN sm.admission_type = 'Part Time' THEN 1 ELSE 0 END) as pt_reg,
+        SUM(CASE WHEN sm.admission_type = 'Part Time' AND LOWER(sm.application_status) = 'submitted' THEN 1 ELSE 0 END) as pt_pay,
+        SUM(CASE WHEN sm.admission_type = 'Lateral Entry' THEN 1 ELSE 0 END) as le_reg,
+        SUM(CASE WHEN sm.admission_type = 'Lateral Entry' AND LOWER(sm.application_status) = 'submitted' THEN 1 ELSE 0 END) as le_pay
+     FROM institution_master im
+     LEFT JOIN student_master sm ON sm.college_choices LIKE CONCAT('%"', im.ins_code, '"%') AND (${where.replace(/sm\./g, 'sm.') || '1=1'})
+     GROUP BY im.ins_code, DATE(sm.created_at)
+     ORDER BY im.ins_code ASC, DATE(sm.created_at) ASC`,
+    params
+  );
+
+  return rows.map(r => ({
+    collegeName: r.ins_name,
+    collegeCode: r.ins_code,
+    district: r.ins_district || '—',
+    intake: r.ins_sanctioned_intake,
+    date: r.reg_date ? formatDateLabel(r.reg_date) : '—',
+    fyReg: Number(r.fy_reg) || 0,
+    fyPay: Number(r.fy_pay) || 0,
+    ptReg: Number(r.pt_reg) || 0,
+    ptPay: Number(r.pt_pay) || 0,
+    leReg: Number(r.le_reg) || 0,
+    lePay: Number(r.le_pay) || 0
+  }));
+};

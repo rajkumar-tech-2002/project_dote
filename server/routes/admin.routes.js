@@ -17,7 +17,13 @@ const {
   , reconcilePayments
   , listPayments, getPaymentDetail
 } = require('../controllers/admin.controller');
-const { getApplicationReports, getUnifiedReport, exportApplicationReport } = require('../controllers/adminReports.controller');
+const { 
+  getApplicationReports, 
+  getUnifiedReport, 
+  exportApplicationReport,
+  getConsolidatedPolytechnicReport,
+  getConsolidatedCollegeWiseReport
+} = require('../controllers/adminReports.controller');
 const { protect, authorize } = require('../middleware/auth.middleware');
 const multer = require('multer');
 const path = require('path');
@@ -75,6 +81,8 @@ router.delete('/quick-links/:filename', deleteQuickLink);
 router.get('/reports', getApplicationReports);
 router.get('/reports/unified', getUnifiedReport);
 router.get('/reports/export', exportApplicationReport);
+router.get('/reports/consolidated-polytechnic', getConsolidatedPolytechnicReport);
+router.get('/reports/consolidated-college-wise', getConsolidatedCollegeWiseReport);
 
 // Payments: manual reconcile endpoint
 router.post('/payments/reconcile', reconcilePayments);

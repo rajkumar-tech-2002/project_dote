@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, X, User, LogOut, Settings, Building, Database, GraduationCap, FileText, ClipboardList, FileSpreadsheet, BarChart3, Link2, CreditCard } from 'lucide-react';
+import { Menu, X, User, LogOut, Settings, Building, Database, GraduationCap, FileText, ClipboardList, FileSpreadsheet, BarChart3, Link2, CreditCard, ChevronDown, ChevronRight } from 'lucide-react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import PasswordChangeModal from './PasswordChangeModal';
@@ -135,7 +135,16 @@ const MainLayout = ({ children, role = 'guest' }) => {
                     <SidebarItem to="/admin/quick-links" icon={<Link2 size={18} />} label="TNPA Quick Links" />
                     <SidebarItem to="/admin/master-data" icon={<Database size={18} />} label="Master Data" />
                     {/* <SidebarItem to="/admin/payments" icon={<CreditCard size={18} />} label="Refund & Status" /> */}
-                    <SidebarItem to="/admin/reports" icon={<FileSpreadsheet size={18} />} label="Reports" />
+                    <CollapsibleSidebarItem 
+                      icon={<FileSpreadsheet size={18} />} 
+                      label="Reports"
+                      basePath="/admin/reports"
+                      subItems={[
+                        { to: "/admin/reports", label: "Overall Reports" },
+                        { to: "/admin/reports/polytechnic", label: "Consolidated Polytechnic Report" },
+                        { to: "/admin/reports/college-wise", label: "Consolidated Registration College Wise" },
+                      ]}
+                    />
                   </>
                 )}
                 {role === 'student' && (
@@ -196,6 +205,51 @@ const SidebarItem = ({ to, icon, label }) => {
       <span className={`${isActive ? 'text-blue-600' : 'text-slate-600'}`}>{icon}</span>
       <span>{label}</span>
     </Link>
+  );
+};
+
+const CollapsibleSidebarItem = ({ icon, label, subItems, basePath }) => {
+  const location = useLocation();
+  const [isOpen, setIsOpen] = useState(location.pathname.startsWith(basePath));
+  
+  const isAnySubActive = subItems.some(item => location.pathname === item.to);
+
+  return (
+    <div className="space-y-1">
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className={`w-full flex items-center justify-between px-4 py-2.5 rounded transition-all font-semibold text-sm ${isAnySubActive && !isOpen
+          ? 'bg-blue-50 text-blue-600 border-l-4 border-blue-600'
+          : 'text-slate-600 hover:bg-gray-100 hover:text-blue-600 border-l-4 border-transparent'
+          }`}
+      >
+        <div className="flex items-center gap-3">
+          <span className={`${isAnySubActive ? 'text-blue-600' : 'text-slate-600'}`}>{icon}</span>
+          <span>{label}</span>
+        </div>
+        {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      </button>
+      
+      {isOpen && (
+        <div className="ml-9 space-y-1 animate-in slide-in-from-top-2 duration-200">
+          {subItems.map((item) => {
+            const isActive = location.pathname === item.to;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`flex items-center gap-3 px-4 py-2 rounded transition-all font-bold text-xs ${isActive
+                  ? 'bg-blue-50 text-blue-600 border-l-4 border-blue-600 shadow-sm'
+                  : 'text-slate-500 hover:bg-gray-50 hover:text-blue-600 border-l-4 border-transparent'
+                  }`}
+              >
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 };
 

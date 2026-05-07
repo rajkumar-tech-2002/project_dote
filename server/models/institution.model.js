@@ -9,10 +9,10 @@ const Institution = {
   create: async (data) => {
     const [result] = await db.query(
       `INSERT INTO institution_master 
-        (ins_code, ins_name, ins_type, ins_type_id, ins_male_hostel, ins_female_hostel, ins_category, ins_status, ins_district, ins_city, ins_state, ins_country, ins_pincode, ins_address, ins_principal, ins_phone_number, ins_principal_whatsapp_number, ins_principal_contact_number, ins_email_id_office, ins_email_id_principal, ins_web_url, role, password, created_at, updated_at) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+        (ins_code, ins_name, ins_type, ins_type_id, ins_sanctioned_intake, ins_male_hostel, ins_female_hostel, ins_category, ins_status, ins_district, ins_city, ins_state, ins_country, ins_pincode, ins_address, ins_principal, ins_phone_number, ins_principal_whatsapp_number, ins_principal_contact_number, ins_email_id_office, ins_email_id_principal, ins_web_url, role, password, created_at, updated_at) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
       [
-        data.ins_code, data.ins_name, data.ins_type, data.ins_type_id || null,
+        data.ins_code, data.ins_name, data.ins_type, data.ins_type_id || null, data.ins_sanctioned_intake || 0,
         data.ins_male_hostel, data.ins_female_hostel, data.ins_category,
         data.ins_status, data.ins_district, data.ins_city, data.ins_state,
         data.ins_country, data.ins_pincode, data.ins_address, data.ins_principal,
@@ -28,13 +28,13 @@ const Institution = {
   update: async (insCode, data) => {
     const [result] = await db.query(
       `UPDATE institution_master SET 
-        ins_name=?, ins_type=?, ins_type_id=?, ins_male_hostel=?, ins_female_hostel=?, ins_category=?, ins_status=?, ins_district=?, ins_city=?, 
+        ins_name=?, ins_type=?, ins_type_id=?, ins_sanctioned_intake=?, ins_male_hostel=?, ins_female_hostel=?, ins_category=?, ins_status=?, ins_district=?, ins_city=?, 
         ins_state=?, ins_country=?, ins_pincode=?, ins_address=?, ins_principal=?, 
         ins_phone_number=?, ins_principal_whatsapp_number=?, ins_principal_contact_number=?, 
         ins_email_id_office=?, ins_email_id_principal=?, ins_web_url=?, updated_at=NOW()
       WHERE ins_code=?`,
       [
-        data.ins_name, data.ins_type, data.ins_type_id || null,
+        data.ins_name, data.ins_type, data.ins_type_id || null, data.ins_sanctioned_intake || 0,
         data.ins_male_hostel, data.ins_female_hostel, data.ins_category,
         data.ins_status, data.ins_district, data.ins_city, data.ins_state,
         data.ins_country, data.ins_pincode, data.ins_address, data.ins_principal,
