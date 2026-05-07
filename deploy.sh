@@ -9,7 +9,7 @@ REPO_URL="https://github.com/adminsearchfirst/dote-application-software.git"
 LOG_FILE="/home/dote/deploy.log"
 
 echo "========================================" | tee -a "$LOG_FILE"
-echo "Deployment started at $(date)" | tee -a "$LOG_FILE"
+echo "🚀 Deployment started at $(date)" | tee -a "$LOG_FILE"
 echo "========================================" | tee -a "$LOG_FILE"
 
 cd "$APP_DIR"
