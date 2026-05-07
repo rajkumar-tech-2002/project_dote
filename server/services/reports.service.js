@@ -406,8 +406,8 @@ exports.fetchConsolidatedPolytechnicReport = async (filters) => {
         SUM(CASE WHEN LOWER(application_status) = 'submitted' THEN 1 ELSE 0 END) as payment_done
      FROM student_master
      WHERE ${where}
-     GROUP BY admission_type, DATE(created_at)
-     ORDER BY DATE(created_at) ASC, admission_type ASC`,
+     GROUP BY admission_type, reg_date
+     ORDER BY reg_date ASC, admission_type ASC`,
     params
   );
 
@@ -451,8 +451,8 @@ exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
         SUM(CASE WHEN sm.admission_type = 'Lateral Entry' AND LOWER(sm.application_status) = 'submitted' THEN 1 ELSE 0 END) as le_pay
      FROM institution_master im
      LEFT JOIN student_master sm ON sm.college_choices LIKE CONCAT('%"', im.ins_code, '"%') AND (${where.replace(/sm\./g, 'sm.') || '1=1'})
-     GROUP BY im.ins_code, DATE(sm.created_at)
-     ORDER BY im.ins_code ASC, DATE(sm.created_at) ASC`,
+     GROUP BY im.ins_name, im.ins_code, im.ins_district, im.ins_sanctioned_intake, reg_date
+     ORDER BY im.ins_code ASC, reg_date ASC`,
     params
   );
 
