@@ -395,6 +395,9 @@ exports.fetchConsolidatedPolytechnicReport = async (filters) => {
     whereParts.push('DATE(created_at) <= ?');
     params.push(filters.dateTo);
   }
+  if (filters.submittedOnly) {
+    whereParts.push("(LOWER(COALESCE(application_status, '')) = 'submitted' OR (application_no IS NOT NULL AND TRIM(application_no) <> ''))");
+  }
 
   const where = whereParts.join(' AND ');
 
@@ -431,6 +434,9 @@ exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
   if (filters.dateTo) {
     whereParts.push('DATE(sm.created_at) <= ?');
     params.push(filters.dateTo);
+  }
+  if (filters.submittedOnly) {
+    whereParts.push("(LOWER(COALESCE(sm.application_status, '')) = 'submitted' OR (sm.application_no IS NOT NULL AND TRIM(sm.application_no) <> ''))");
   }
 
   const where = whereParts.join(' AND ');

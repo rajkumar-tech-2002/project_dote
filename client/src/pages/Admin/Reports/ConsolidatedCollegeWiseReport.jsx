@@ -19,7 +19,8 @@ const ConsolidatedCollegeWiseReport = () => {
   const [data, setData] = useState([]);
   const [filters, setFilters] = useState({
     dateFrom: '',
-    dateTo: ''
+    dateTo: '',
+    submittedOnly: false
   });
   const [exportType, setExportType] = useState('fy_pt'); // 'fy_pt' or 'le'
 
@@ -29,6 +30,7 @@ const ConsolidatedCollegeWiseReport = () => {
       const params = new URLSearchParams();
       if (filters.dateFrom) params.append('dateFrom', filters.dateFrom);
       if (filters.dateTo) params.append('dateTo', filters.dateTo);
+      if (filters.submittedOnly) params.append('submittedOnly', 'true');
 
       const res = await axios.get(`/api/admin/reports/consolidated-college-wise?${params.toString()}`, { withCredentials: true });
       if (res.data.success) {
@@ -51,7 +53,7 @@ const ConsolidatedCollegeWiseReport = () => {
   };
 
   const handleReset = () => {
-    const resetFilters = { dateFrom: '', dateTo: '' };
+    const resetFilters = { dateFrom: '', dateTo: '', submittedOnly: false };
     setFilters(resetFilters);
     const params = new URLSearchParams();
     axios.get(`/api/admin/reports/consolidated-college-wise?${params.toString()}`, { withCredentials: true })
@@ -114,6 +116,7 @@ const ConsolidatedCollegeWiseReport = () => {
     const filterRows = [
       [`From Date : ${filters.dateFrom ? formatDate(filters.dateFrom) : 'All'}`, "", "", "", "", "", ""],
       [`To Date : ${filters.dateTo ? formatDate(filters.dateTo) : 'All'}`, "", "", "", "", "", ""],
+      [`Application Status : ${filters.submittedOnly ? 'Submitted Only' : 'All'}`, "", "", "", "", "", ""],
       [`Exported Date & Time : ${formatDateTime(new Date())}`, "", "", "", "", "", ""]
     ];
 
@@ -362,6 +365,18 @@ const ConsolidatedCollegeWiseReport = () => {
                   LATERAL
                 </button>
               </div>
+            </div>
+
+            <div className="flex flex-col gap-2 justify-center pb-1">
+              <label className="flex items-center gap-3 cursor-pointer group bg-slate-50 px-4 py-2.5 rounded-xl border border-transparent hover:border-blue-200 transition-all">
+                <input 
+                  type="checkbox" 
+                  checked={filters.submittedOnly}
+                  onChange={(e) => setFilters(prev => ({ ...prev, submittedOnly: e.target.checked }))}
+                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300 transition-all"
+                />
+                <span className="text-xs font-bold text-slate-600 group-hover:text-blue-600 transition-colors">Submitted Only</span>
+              </label>
             </div>
 
             <div className="flex items-center gap-3 ml-auto">
