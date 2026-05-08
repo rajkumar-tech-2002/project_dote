@@ -177,6 +177,14 @@ const getLockedQualifyingType = (admissionType, marksData) => {
   return tabs.find((tab) => hasEnteredMarks(marksData?.[tab])) || '';
 };
 
+const resolveDocUrl = (path) => {
+  if (!path) return "";
+  if (path.startsWith('http') || path.startsWith('data:') || path.startsWith('blob:')) return path;
+  // Clean path: remove leading slashes and redundant 'uploads/' segments
+  const cleanPath = path.replace(/^\/+/, '').replace(/^uploads\//, '');
+  return `/uploads/${cleanPath}`;
+};
+
 const ApplicationForm = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [modifyStepId, setModifyStepId] = useState(null);
@@ -401,7 +409,8 @@ const ApplicationForm = () => {
     const markTabs = getAdmissionAllowedMarkTabs(data.admissionType);
     markTabs.forEach((tab) => {
       const type = tab.toLowerCase();
-      payload[type] = 'Yes';
+      // Only set 'Yes' for the actually selected qualifying examination
+      payload[type] = (data.qualifyingType.toLowerCase() === type) ? 'Yes' : 'No';
 
       const typeKey = tab;
       const typeData = marksData[typeKey] || { subjects: [] };
@@ -471,12 +480,15 @@ const ApplicationForm = () => {
     }
 
     // 2. Identify active mark tab (must stay within admission-allowed tabs)
-    const allTypes = MARK_TAB_ORDER;
+    const allTypes = [...MARK_TAB_ORDER].reverse(); // Prioritize ITI, then HSC, then SSLC
     const allowedTabs = getAdmissionAllowedMarkTabs(normalizeAdmissionType(s.admission_type));
+    
+    const fromFlags = allTypes.find(t => m && (m[t.toLowerCase()] === 'yes' || m[t.toLowerCase()] === 'Yes'));
     const fromMarks = allTypes.find(t => m && m[`${t.toLowerCase()}_subject1`]);
-    const fromFlags = allTypes.find(t => s[t.toLowerCase()] === 'yes' || s[t.toLowerCase()] === 'Yes');
-    const candidate = (fromMarks && allowedTabs.includes(fromMarks) ? fromMarks : null)
-      || (fromFlags && allowedTabs.includes(fromFlags) ? fromFlags : null);
+    
+    const candidate = (fromFlags && allowedTabs.includes(fromFlags) ? fromFlags : null)
+      || (fromMarks && allowedTabs.includes(fromMarks) ? fromMarks : null);
+    
     const activePrefix = candidate ? candidate.toLowerCase() : '';
 
     const newMarksData = { ...marksData };
@@ -714,7 +726,7 @@ const ApplicationForm = () => {
     }
 
     // Numeric-only enforcement for specific fields
-    const numericFields = ['aadhaar', 'mobile', 'alternateMobile', 'annualIncome'];
+    const numericFields = ['aadhaar', 'mobile', 'alternateMobile', 'annualIncome', 'emisNumber'];
     const markFields = ['Obtained', 'Max', 'Obt']; // Matches sub1Obtained, sslcSub1Obt, etc.
 
     if (numericFields.includes(name) || markFields.some(suffix => name.endsWith(suffix))) {
@@ -730,8 +742,14 @@ const ApplicationForm = () => {
 
       // Length limits
       if (name === 'aadhaar' && cleanValue.length > 12) return;
+      if (name === 'mobile' && cleanValue.length > 10) return;
       if (name === 'alternateMobile' && cleanValue.length > 10) return;
+      if (name === 'emisNumber' && cleanValue.length > 12) return;
 
+      setFormData(prev => ({ ...prev, [name]: cleanValue }));
+    } else if (name === 'lastInstitute') {
+      // Letter-only enforcement for Institution Name
+      const cleanValue = value.replace(/[^a-zA-Z\s]/g, '');
       setFormData(prev => ({ ...prev, [name]: cleanValue }));
     } else {
       setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
@@ -889,14 +907,14 @@ const ApplicationForm = () => {
         stepErrors.qualifyingType = 'Select a valid qualifying examination for your admission category';
         isValid = false;
       }
-      
+
       const config = SUBJECT_CONFIG[q];
       const activeTabData = marksData[q];
-      
+
       if (config) {
         const mandatoryCount = config.optionalFrom !== undefined ? config.optionalFrom : config.count;
         let missingFields = [];
-        
+
         for (let i = 0; i < mandatoryCount; i++) {
           const s = activeTabData?.subjects?.[i];
           const obtained = s?.obtained;
@@ -904,7 +922,7 @@ const ApplicationForm = () => {
             missingFields.push(config.subjects[i] || `Subject ${i + 1}`);
           }
         }
-        
+
         if (missingFields.length > 0) {
           stepErrors.marks = `The following subject marks are required for ${q}: ${missingFields.join(', ')}.`;
           isValid = false;
@@ -944,7 +962,7 @@ const ApplicationForm = () => {
       const stepTitle = steps.find(s => s.id === currentStep)?.title || `Step ${currentStep}`;
       const isModifyFlow = modifyStepId === currentStep;
       toast.success(`${stepTitle} saved and synced!`, { autoClose: 1200 });
-      
+
       if (isModifyFlow) {
         setModifyStepId(null);
         setCurrentStep(9);
@@ -1196,7 +1214,7 @@ const ApplicationForm = () => {
           {/* Form-wide Error Alert */}
           <AnimatePresence>
             {Object.keys(errors).length > 0 && (
-              <motion.div 
+              <motion.div
                 initial={{ opacity: 0, height: 0, marginBottom: 0 }}
                 animate={{ opacity: 1, height: 'auto', marginBottom: 32 }}
                 exit={{ opacity: 0, height: 0, marginBottom: 0 }}
@@ -1327,9 +1345,9 @@ const ApplicationForm = () => {
         {/* Global Document Preview Modal */}
         <AnimatePresence>
           {previewUrl && (
-            <PreviewModal 
-              url={previewUrl} 
-              onClose={() => setPreviewUrl(null)} 
+            <PreviewModal
+              url={resolveDocUrl(previewUrl)}
+              onClose={() => setPreviewUrl(null)}
             />
           )}
         </AnimatePresence>
@@ -1393,7 +1411,7 @@ const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory,
         <button type="button" onClick={() => onPreview(path)} className="block group text-left">
           <div className="w-24 h-28 rounded-xl border border-slate-200 overflow-hidden bg-slate-100 flex flex-col items-center justify-center transition-all group-hover:border-blue-400 group-hover:shadow-md relative">
             {path.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
-              <img src={path} alt={label} className="w-full h-full object-cover" />
+              <img src={resolveDocUrl(path)} alt={label} className="w-full h-full object-cover" />
             ) : (
               <div className="flex flex-col items-center gap-2">
                 <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center mt-1">
@@ -1556,7 +1574,7 @@ const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory,
           </div>
           <div className="flex-1">
             <h4 className="text-sm font-black text-blue-950 uppercase tracking-tight mb-4">Application Fee Summary</h4>
-            
+
             {!(master?.noFeeCommunities || []).includes((data.community || '').trim().toUpperCase()) ? (
               <div className="space-y-3">
                 <div className="flex justify-between items-center text-xs border-b border-slate-200 pb-2">
@@ -1601,7 +1619,7 @@ const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory,
           </div>
 
           <div className="flex justify-center">
-            <button 
+            <button
               type="button"
               onClick={() => downloadOfficialPDF(applicationNo)}
               className="flex items-center gap-3 bg-white text-emerald-700 px-8 py-3 rounded-xl font-black uppercase tracking-widest text-[10px] hover:bg-emerald-50 transition-all shadow-xl"
@@ -1665,186 +1683,186 @@ const PersonalDetails = ({ data, errors, onChange, master, disabled, application
     : (hasCastes && availableCastes.some(c => c.casteName === data.caste) ? data.caste : '');
 
   return (
-  <div className="space-y-8">
-    {/* Admission Category Badge - At Top, Non-Editable */}
-    <div className="flex justify-center">
-      <div className="flex items-center justify-center gap-3 px-6 py-3 bg-linear-to-r from-blue-50 to-blue-100 border-2 border-blue-300 rounded-full shadow-sm">
-        <span className="text-xs font-black uppercase tracking-widest text-blue-600">Admission Category</span>
-        <span className="w-2 h-2 rounded-full bg-blue-400"></span>
-        <span className="text-sm font-black text-blue-900">{data.admissionType}</span>
-      </div>
-    </div>
-
-    <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
-      <div className="md:col-span-2">
-        <SectionTitle title="1. Personal Information" subtitle="Enter your legal details as they appear on your official school and identification documents." />
+    <div className="space-y-8">
+      {/* Admission Category Badge - At Top, Non-Editable */}
+      <div className="flex justify-center">
+        <div className="flex items-center justify-center gap-3 px-6 py-3 bg-linear-to-r from-blue-50 to-blue-100 border-2 border-blue-300 rounded-full shadow-sm">
+          <span className="text-xs font-black uppercase tracking-widest text-blue-600">Admission Category</span>
+          <span className="w-2 h-2 rounded-full bg-blue-400"></span>
+          <span className="text-sm font-black text-blue-900">{data.admissionType}</span>
+        </div>
       </div>
 
-    <FormField label="Full Name" required error={errors.fullName} tooltip="Enter as per school records" disabled={disabled} layout="horizontal">
-      <input type="text" name="fullName" value={data.fullName} onChange={onChange} placeholder="Full Name" disabled={disabled} />
-    </FormField>
+      <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
+        <div className="md:col-span-2">
+          <SectionTitle title="1. Personal Information" subtitle="Enter your legal details as they appear on your official school and identification documents." />
+        </div>
 
-    <FormField label="Date of Birth" required error={errors.dob} disabled={disabled} layout="horizontal">
-      <input type="date" name="dob" value={data.dob} onChange={onChange} disabled={disabled} />
-    </FormField>
+        <FormField label="Full Name" required error={errors.fullName} tooltip="Enter as per school records" disabled={disabled} layout="horizontal">
+          <input type="text" name="fullName" value={data.fullName} onChange={onChange} placeholder="Full Name" disabled={disabled} />
+        </FormField>
 
-      <FormField label="Gender" required error={errors.gender} disabled={disabled} layout="horizontal">
-      <select name="gender" value={data.gender} onChange={onChange} disabled={disabled}>
-        <option value="">Select Gender</option>
-        {(master?.gender || ['Male', 'Female', 'Transgender']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-      </select>
-    </FormField>
+        <FormField label="Date of Birth" required error={errors.dob} disabled={disabled} layout="horizontal">
+          <input type="date" name="dob" value={data.dob} onChange={onChange} disabled={disabled} />
+        </FormField>
 
-<FormField label="Age" disabled={true} layout="horizontal">
-      <input type="number" name="age" value={data.age} readOnly disabled
-        className="bg-slate-100 text-slate-600 font-bold cursor-not-allowed"
-        placeholder="Auto-filled from Date of Birth" />
-    </FormField>
-
-    <FormField label="Religion" required error={errors.religion} disabled={disabled} layout="horizontal">
-      <select name="religion" value={data.religion} onChange={onChange} disabled={disabled}>
-        <option value="">Select Religion</option>
-        {(master?.religion || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-      </select>
-    </FormField>
-
-    <FormField label="Community" required error={errors.community} disabled={disabled} layout="horizontal">
-      <select name="community" value={data.community} onChange={onChange} disabled={!data.religion || disabled}>
-        <option value="">{data.religion ? 'Select Community' : 'Select Religion first'}</option>
-        {availableCommunities
-          ? availableCommunities.map(c => (
-              <option key={c.communityId} value={c.communityName}>{c.communityName}</option>
-            ))
-          : (master?.communities || ['BC', 'BCM', 'BCO', 'MBC/DNC', 'OC', 'SC', 'SCA', 'ST']).map(opt => {
-              const label = opt.community_name || opt;
-              return <option key={opt.id || label} value={label}>{label}</option>;
-            })
-        }
-      </select>
-      {data.community ? (
-        <p className="text-[11px] font-semibold text-slate-500 mt-1.5">
-          Application fee for this community:{' '}
-          <span className="text-blue-700">
-            {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(communityApplicationFeeInr(data.community, master))}
-            <span className="text-[9px] font-bold uppercase ml-1 opacity-70">per college</span>
-          </span>
-          {(master?.noFeeCommunities || []).includes((data.community || '').trim().toUpperCase()) ? (
-            <span className="text-emerald-800 font-bold"> (No fee community — submit without payment)</span>
-          ) : (
-            <span className="text-slate-600 font-medium italic block mt-0.5"> (Total Fees = Number of Colleges × Base Fee)</span>
-          )}
-        </p>
-      ) : null}
-    </FormField>
-
-    <FormField label="Caste Name" required error={errors.caste} disabled={disabled} layout="horizontal">
-      {hasCastes ? (
-        <>
-          <select
-            value={casteSelectValue}
-            onChange={handleCasteSelect}
-            disabled={!data.religion || disabled}
-          >
-            <option value="">{data.religion ? 'Select Caste' : 'Select Religion first'}</option>
-            {availableCastes.map(c => (
-              <option key={c.casteId} value={c.casteName}>{c.casteName}</option>
-            ))}
-            <option value="__others__">Others (specify below)</option>
+        <FormField label="Gender" required error={errors.gender} disabled={disabled} layout="horizontal">
+          <select name="gender" value={data.gender} onChange={onChange} disabled={disabled}>
+            <option value="">Select Gender</option>
+            {(master?.gender || ['Male', 'Female', 'Transgender']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
           </select>
-          {casteOther && (
+        </FormField>
+
+        <FormField label="Age" disabled={true} layout="horizontal">
+          <input type="number" name="age" value={data.age} readOnly disabled
+            className="bg-slate-100 text-slate-600 font-bold cursor-not-allowed"
+            placeholder="Auto-filled from Date of Birth" />
+        </FormField>
+
+        <FormField label="Religion" required error={errors.religion} disabled={disabled} layout="horizontal">
+          <select name="religion" value={data.religion} onChange={onChange} disabled={disabled}>
+            <option value="">Select Religion</option>
+            {(master?.religion || []).map(opt => <option key={opt} value={opt}>{opt}</option>)}
+          </select>
+        </FormField>
+
+        <FormField label="Community" required error={errors.community} disabled={disabled} layout="horizontal">
+          <select name="community" value={data.community} onChange={onChange} disabled={!data.religion || disabled}>
+            <option value="">{data.religion ? 'Select Community' : 'Select Religion first'}</option>
+            {availableCommunities
+              ? availableCommunities.map(c => (
+                <option key={c.communityId} value={c.communityName}>{c.communityName}</option>
+              ))
+              : (master?.communities || ['BC', 'BCM', 'BCO', 'MBC/DNC', 'OC', 'SC', 'SCA', 'ST']).map(opt => {
+                const label = opt.community_name || opt;
+                return <option key={opt.id || label} value={label}>{label}</option>;
+              })
+            }
+          </select>
+          {data.community ? (
+            <p className="text-[11px] font-semibold text-slate-500 mt-1.5">
+              Application fee for this community:{' '}
+              <span className="text-blue-700">
+                {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(communityApplicationFeeInr(data.community, master))}
+                <span className="text-[9px] font-bold uppercase ml-1 opacity-70">per college</span>
+              </span>
+              {(master?.noFeeCommunities || []).includes((data.community || '').trim().toUpperCase()) ? (
+                <span className="text-emerald-800 font-bold"> (No fee community — submit without payment)</span>
+              ) : (
+                <span className="text-slate-600 font-medium italic block mt-0.5"> (Total Fees = Number of Colleges × Base Fee)</span>
+              )}
+            </p>
+          ) : null}
+        </FormField>
+
+        <FormField label="Caste Name" required error={errors.caste} disabled={disabled} layout="horizontal">
+          {hasCastes ? (
+            <>
+              <select
+                value={casteSelectValue}
+                onChange={handleCasteSelect}
+                disabled={!data.religion || disabled}
+              >
+                <option value="">{data.religion ? 'Select Caste' : 'Select Religion first'}</option>
+                {availableCastes.map(c => (
+                  <option key={c.casteId} value={c.casteName}>{c.casteName}</option>
+                ))}
+                <option value="__others__">Others (specify below)</option>
+              </select>
+              {casteOther && (
+                <input
+                  type="text"
+                  name="caste"
+                  value={data.caste}
+                  onChange={onChange}
+                  placeholder="Type your caste name"
+                  className="mt-2"
+                  disabled={disabled}
+                />
+              )}
+            </>
+          ) : (
             <input
               type="text"
               name="caste"
               value={data.caste}
               onChange={onChange}
-              placeholder="Type your caste name"
-              className="mt-2"
+              placeholder={data.religion ? 'Enter caste / sub-caste' : 'Select Religion first'}
               disabled={disabled}
             />
           )}
-        </>
-      ) : (
-        <input
-          type="text"
-          name="caste"
-          value={data.caste}
-          onChange={onChange}
-          placeholder={data.religion ? 'Enter caste / sub-caste' : 'Select Religion first'}
-          disabled={disabled}
-        />
-      )}
-    </FormField>
+        </FormField>
 
-    <FormField label="Mother Tongue (Required)" required={true} error={errors.motherTongue} disabled={disabled} layout="horizontal">
-      <select name="motherTongue" className="bg-slate-50/50" value={data.motherTongue} onChange={onChange} disabled={disabled}>
-        <option value="">Select Language</option>
-        {(master?.motherTongue || ['Tamil', 'English', 'Telugu', 'Kannada', 'Malayalam', 'Hindi', 'Others']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-      </select>
-    </FormField>
+        <FormField label="Mother Tongue (Required)" required={true} error={errors.motherTongue} disabled={disabled} layout="horizontal">
+          <select name="motherTongue" className="bg-slate-50/50" value={data.motherTongue} onChange={onChange} disabled={disabled}>
+            <option value="">Select Language</option>
+            {(master?.motherTongue || ['Tamil', 'English', 'Telugu', 'Kannada', 'Malayalam', 'Hindi', 'Others']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
+          </select>
+        </FormField>
 
-    <FormField label="Aadhaar Number (12-Digit)" required error={errors.aadhaar} disabled={disabled} layout="horizontal">
-      <input type="text" name="aadhaar" value={data.aadhaar} onChange={onChange} maxLength={12} placeholder="XXXX XXXX XXXX" disabled={disabled} />
-    </FormField>
+        <FormField label="Aadhaar Number (12-Digit)" required error={errors.aadhaar} disabled={disabled} layout="horizontal">
+          <input type="text" name="aadhaar" value={data.aadhaar} onChange={onChange} maxLength={12} placeholder="XXXX XXXX XXXX" disabled={disabled} />
+        </FormField>
 
-    <FormField label="Citizenship" required={true} error={errors.citizenship} disabled={disabled} layout="horizontal">
-      <select name="citizenship" value={data.citizenship} onChange={onChange} disabled={disabled}>
-        <option value="">Select Citizenship</option>
-        <option value="Indian">Indian</option>
-        <option value="Others">Others</option>
-      </select>
-    </FormField>
+        <FormField label="Citizenship" required={true} error={errors.citizenship} disabled={disabled} layout="horizontal">
+          <select name="citizenship" value={data.citizenship} onChange={onChange} disabled={disabled}>
+            <option value="">Select Citizenship</option>
+            <option value="Indian">Indian</option>
+            <option value="Others">Others</option>
+          </select>
+        </FormField>
 
-    <FormField label="Nativity" required={true} error={errors.nativity} disabled={disabled} layout="horizontal">
-      <select name="nativity" value={data.nativity} onChange={onChange} disabled={disabled}>
-        <option value="">Select Nativity</option>
-        <option value="Tamil Nadu">Tamil Nadu</option>
-        <option value="Other State">Other State</option>
-      </select>
-    </FormField>
+        <FormField label="Nativity" required={true} error={errors.nativity} disabled={disabled} layout="horizontal">
+          <select name="nativity" value={data.nativity} onChange={onChange} disabled={disabled}>
+            <option value="">Select Nativity</option>
+            <option value="Tamil Nadu">Tamil Nadu</option>
+            <option value="Other State">Other State</option>
+          </select>
+        </FormField>
 
-    <FormField label="District (Required)" required={true} error={errors.civicNative} disabled={disabled} layout="horizontal">
-      <select name="civicNative" value={data.civicNative} onChange={onChange} disabled={disabled}>
-        <option value="">Select District</option>
-        <option value="Ariyalur">Ariyalur</option>
-        <option value="Chengalpattu">Chengalpattu</option>
-        <option value="Chennai">Chennai</option>
-        <option value="Coimbatore">Coimbatore</option>
-        <option value="Cuddalore">Cuddalore</option>
-        <option value="Dharmapuri">Dharmapuri</option>
-        <option value="Dindigul">Dindigul</option>
-        <option value="Erode">Erode</option>
-        <option value="Kallakurichi">Kallakurichi</option>
-        <option value="Kanchipuram">Kanchipuram</option>
-        <option value="Kanyakumari">Kanyakumari</option>
-        <option value="Karur">Karur</option>
-        <option value="Krishnagiri">Krishnagiri</option>
-        <option value="Madurai">Madurai</option>
-        <option value="Mayiladuthurai">Mayiladuthurai</option>
-        <option value="Nagapattinam">Nagapattinam</option>
-        <option value="Namakkal">Namakkal</option>
-        <option value="Nilgiris">Nilgiris</option>
-        <option value="Perambalur">Perambalur</option>
-        <option value="Pudukkottai">Pudukkottai</option>
-        <option value="Ramanathapuram">Ramanathapuram</option>
-        <option value="Ranipet">Ranipet</option>
-        <option value="Salem">Salem</option>
-        <option value="Sivaganga">Sivaganga</option>
-        <option value="Tenkasi">Tenkasi</option>
-        <option value="Thanjavur">Thanjavur</option>
-        <option value="Theni">Theni</option>
-        <option value="Thiruvallur">Thiruvallur</option>
-        <option value="Thiruvannamalai">Thiruvannamalai</option>
-        <option value="Thiruvarur">Thiruvarur</option>
-        <option value="Thoothukudi">Thoothukudi</option>
-        <option value="Tirupathur">Tirupathur</option>
-        <option value="Tiruppur">Tiruppur</option>
-        <option value="Tiruchirappalli">Tiruchirappalli</option>
-        <option value="Vellore">Vellore</option>
-        <option value="Villupuram">Villupuram</option>
-      </select>
-    </FormField>
+        <FormField label="District (Required)" required={true} error={errors.civicNative} disabled={disabled} layout="horizontal">
+          <select name="civicNative" value={data.civicNative} onChange={onChange} disabled={disabled}>
+            <option value="">Select District</option>
+            <option value="Ariyalur">Ariyalur</option>
+            <option value="Chengalpattu">Chengalpattu</option>
+            <option value="Chennai">Chennai</option>
+            <option value="Coimbatore">Coimbatore</option>
+            <option value="Cuddalore">Cuddalore</option>
+            <option value="Dharmapuri">Dharmapuri</option>
+            <option value="Dindigul">Dindigul</option>
+            <option value="Erode">Erode</option>
+            <option value="Kallakurichi">Kallakurichi</option>
+            <option value="Kanchipuram">Kanchipuram</option>
+            <option value="Kanyakumari">Kanyakumari</option>
+            <option value="Karur">Karur</option>
+            <option value="Krishnagiri">Krishnagiri</option>
+            <option value="Madurai">Madurai</option>
+            <option value="Mayiladuthurai">Mayiladuthurai</option>
+            <option value="Nagapattinam">Nagapattinam</option>
+            <option value="Namakkal">Namakkal</option>
+            <option value="Nilgiris">Nilgiris</option>
+            <option value="Perambalur">Perambalur</option>
+            <option value="Pudukkottai">Pudukkottai</option>
+            <option value="Ramanathapuram">Ramanathapuram</option>
+            <option value="Ranipet">Ranipet</option>
+            <option value="Salem">Salem</option>
+            <option value="Sivaganga">Sivaganga</option>
+            <option value="Tenkasi">Tenkasi</option>
+            <option value="Thanjavur">Thanjavur</option>
+            <option value="Theni">Theni</option>
+            <option value="Thiruvallur">Thiruvallur</option>
+            <option value="Thiruvannamalai">Thiruvannamalai</option>
+            <option value="Thiruvarur">Thiruvarur</option>
+            <option value="Thoothukudi">Thoothukudi</option>
+            <option value="Tirupathur">Tirupathur</option>
+            <option value="Tiruppur">Tiruppur</option>
+            <option value="Tiruchirappalli">Tiruchirappalli</option>
+            <option value="Vellore">Vellore</option>
+            <option value="Villupuram">Villupuram</option>
+          </select>
+        </FormField>
+      </div>
     </div>
-  </div>
   );
 };
 
@@ -1928,79 +1946,79 @@ const AcademicDetails = ({ data, errors, onChange, onDistrictChange, onEduHistDi
   const isFirstYearAdmission = normalizeAdmissionType(data.admissionType) === 'First Year';
 
   return (
-  <div className="space-y-12">
-    <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
-      <div className="md:col-span-2">
-        <SectionTitle title="4. Academic Details" subtitle="Enter your medium of instruction, school type, and previous institution details." />
-      </div>
+    <div className="space-y-12">
+      <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
+        <div className="md:col-span-2">
+          <SectionTitle title="4. Academic Details" subtitle="Enter your medium of instruction, school type, and previous institution details." />
+        </div>
 
-      <FormField label="Medium of Instruction" required error={errors.mediumOfInstruction} disabled={disabled} layout="horizontal">
-        <select name="mediumOfInstruction" value={data.mediumOfInstruction} onChange={onChange} disabled={disabled}>
-          <option value="">Select Medium</option>
-          {(master?.mediumOfInstruction || ['Tamil', 'English', 'Other']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-        </select>
-      </FormField>
+        <FormField label="Medium of Instruction" required error={errors.mediumOfInstruction} disabled={disabled} layout="horizontal">
+          <select name="mediumOfInstruction" value={data.mediumOfInstruction} onChange={onChange} disabled={disabled}>
+            <option value="">Select Medium</option>
+            {(master?.mediumOfInstruction || ['Tamil', 'English', 'Other']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
+          </select>
+        </FormField>
 
-      <FormField label="Civic School Type" required error={errors.civicSchoolType} disabled={disabled} layout="horizontal">
-        <select name="civicSchoolType" value={data.civicSchoolType} onChange={onChange} disabled={disabled}>
-          <option value="">Select Type</option>
-          {['Government', 'Municipality', 'Corporation', 'Panchayat Union', 'Government Aided', 'Private', 'Central Government'].map(opt => <option key={opt} value={opt}>{opt}</option>)}
-        </select>
-      </FormField>
+        <FormField label="Civic School Type" required error={errors.civicSchoolType} disabled={disabled} layout="horizontal">
+          <select name="civicSchoolType" value={data.civicSchoolType} onChange={onChange} disabled={disabled}>
+            <option value="">Select Type</option>
+            {['Government', 'Municipality', 'Corporation', 'Panchayat Union', 'Government Aided', 'Private', 'Central Government'].map(opt => <option key={opt} value={opt}>{opt}</option>)}
+          </select>
+        </FormField>
 
-      <FormField label="Qualifying Examination Board" required error={errors.qualifyingBoard} disabled={disabled} layout="horizontal">
-        <select name="qualifyingBoard" value={data.qualifyingBoard} onChange={onChange} required disabled={disabled}>
-          <option value="">Select Board</option>
-          {(master?.qualifyingBoard || ['State Board', 'CBSE', 'ICSE', 'ITI', 'Others']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
-        </select>
-      </FormField>
+        <FormField label="Qualifying Examination Board" required error={errors.qualifyingBoard} disabled={disabled} layout="horizontal">
+          <select name="qualifyingBoard" value={data.qualifyingBoard} onChange={onChange} required disabled={disabled}>
+            <option value="">Select Board</option>
+            {(master?.qualifyingBoard || ['State Board', 'CBSE', 'ICSE', 'ITI', 'Others']).map(opt => <option key={opt} value={opt}>{opt}</option>)}
+          </select>
+        </FormField>
 
-      <FormField label="Register Number" required error={errors.registerNumber} disabled={disabled} layout="horizontal">
-        <input type="text" name="registerNumber" value={data.registerNumber} onChange={onChange} placeholder="Last Exam Reg No" required disabled={disabled} />
-      </FormField>
+        <FormField label="Register Number" required error={errors.registerNumber} disabled={disabled} layout="horizontal">
+          <input type="text" name="registerNumber" value={data.registerNumber} onChange={onChange} placeholder="Last Exam Reg No" required disabled={disabled} />
+        </FormField>
 
-      {/* <div className="md:col-span-2"> */}
+        {/* <div className="md:col-span-2"> */}
         <FormField label="Last Institution Name (School / College)" required error={errors.lastInstitute} disabled={disabled} layout="horizontal">
           <input type="text" name="lastInstitute" value={data.lastInstitute} onChange={onChange} placeholder="Full School / College Name" required disabled={disabled} />
         </FormField>
-      {/* </div> */}
+        {/* </div> */}
 
-      <FormField label="Emis Number" required error={errors.emisNumber} disabled={disabled} layout="horizontal">
-        <input type="text" name="emisNumber" value={data.emisNumber} onChange={onChange} placeholder="10/12 digit No" required disabled={disabled} />
-      </FormField>
+        <FormField label="Emis Number" required error={errors.emisNumber} disabled={disabled} layout="horizontal">
+          <input type="text" name="emisNumber" value={data.emisNumber} onChange={onChange} placeholder="12 digit No" required disabled={disabled} />
+        </FormField>
 
-      <FormField label="Institution District (Required)" required={true} error={errors.lastInstituteDistrict} disabled={disabled} layout="horizontal">
-        <select name="lastInstituteDistrict" value={data.lastInstituteDistrict} onChange={e => onDistrictChange('lastInstituteDistrict', e.target.value, 'lastInstituteState')} disabled={disabled}>
-          <option value="">Select District</option>
-          {master?.districts?.map(d => {
-            const name = d.district_name || d.name;
-            return <option key={d.id || name} value={name}>{name}</option>;
-          })}
-        </select>
-      </FormField>
+        <FormField label="Institution District (Required)" required={true} error={errors.lastInstituteDistrict} disabled={disabled} layout="horizontal">
+          <select name="lastInstituteDistrict" value={data.lastInstituteDistrict} onChange={e => onDistrictChange('lastInstituteDistrict', e.target.value, 'lastInstituteState')} disabled={disabled}>
+            <option value="">Select District</option>
+            {master?.districts?.map(d => {
+              const name = d.district_name || d.name;
+              return <option key={d.id || name} value={name}>{name}</option>;
+            })}
+          </select>
+        </FormField>
 
-      <FormField label="Institution State (Required)" required={true} error={errors.lastInstituteState} disabled={disabled} layout="horizontal">
-        <input type="text" name="lastInstituteState" value={data.lastInstituteState} placeholder="Auto-filled" readOnly disabled={disabled} className="bg-slate-50 font-bold" />
-      </FormField>
+        <FormField label="Institution State (Required)" required={true} error={errors.lastInstituteState} disabled={disabled} layout="horizontal">
+          <input type="text" name="lastInstituteState" value={data.lastInstituteState} placeholder="Auto-filled" readOnly disabled={disabled} className="bg-slate-50 font-bold" />
+        </FormField>
+      </div>
+
+      <div className="pt-8 border-t border-slate-200">
+        <SectionTitle
+          title="Educational History"
+          subtitle={isFirstYearAdmission
+            ? 'Add your schooling progression from 6th to 10th standard only.'
+            : 'Add your schooling progression from 6th standard onwards.'}
+        />
+        <EducationHistory
+          eduHistory={eduHistory}
+          setEduHistory={setEduHistory}
+          onDistrictChange={onEduHistDistrictChange}
+          master={master}
+          disabled={disabled}
+          admissionType={data.admissionType}
+        />
+      </div>
     </div>
-
-    <div className="pt-8 border-t border-slate-200">
-      <SectionTitle
-        title="Educational History"
-        subtitle={isFirstYearAdmission
-          ? 'Add your schooling progression from 6th to 10th standard only.'
-          : 'Add your schooling progression from 6th standard onwards.'}
-      />
-      <EducationHistory
-        eduHistory={eduHistory}
-        setEduHistory={setEduHistory}
-        onDistrictChange={onEduHistDistrictChange}
-        master={master}
-        disabled={disabled}
-        admissionType={data.admissionType}
-      />
-    </div>
-  </div>
   );
 };
 
@@ -2171,8 +2189,8 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
 
   // All colleges from API are already filtered to ins_type_id IN (1,2) and ins_status=1
   // We strictly show only Govt (1) and Aided (2) as requested.
-  const validColleges = colleges.filter(c => 
-    [1, 2].includes(Number(c.ins_type_id)) || 
+  const validColleges = colleges.filter(c =>
+    [1, 2].includes(Number(c.ins_type_id)) ||
     ['government', 'aided', 'government aided'].includes(c.ins_type?.toLowerCase().trim())
   );
   // Standardized types for filter dropdown
@@ -2216,7 +2234,7 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
     // Category filter logic
     const normalizedCategory = normalizeCollegeCategory(c.ins_category);
     let matchCategory = true;
-    
+
     if (autoAllowedCategories.length) {
       // Logic for option 2: If Women's Hostel Preference is checked, show ONLY female colleges
       if (data.gender?.toLowerCase() === 'female' && data.womensHostel) {
@@ -2230,8 +2248,8 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
     const g = data.gender?.toLowerCase();
     const matchHostel = !data.hostelRequired || (
       g === 'male' ? c.ins_male_hostel?.toLowerCase() === 'yes' :
-      g === 'female' ? c.ins_female_hostel?.toLowerCase() === 'yes' :
-      (c.ins_male_hostel?.toLowerCase() === 'yes' || c.ins_female_hostel?.toLowerCase() === 'yes')
+        g === 'female' ? c.ins_female_hostel?.toLowerCase() === 'yes' :
+          (c.ins_male_hostel?.toLowerCase() === 'yes' || c.ins_female_hostel?.toLowerCase() === 'yes')
     );
 
     return matchDistrict && matchType && matchSearch && matchCategory && matchHostel;
@@ -2430,46 +2448,46 @@ const DocumentUploads = ({ data, onUpload, onPreview, disabled }) => {
   const { profile, docs } = getDocumentRequirements(data);
 
   return (
-  <div className="space-y-8">
-    <SectionTitle title="8. Document Cabinet" subtitle="Upload clear scanned copies of your official certificates for verification." />
-    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
-      <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wide">
-        File Size Disclaimer: Minimum 150 KB and Maximum 5 MB per document.
-      </p>
-      <p className="text-[10px] font-semibold text-amber-700 mt-1">
-        Files outside this size range will not be uploaded. Supported formats: {COMMON_UPLOAD_LABEL}.
-      </p>
-    </div>
-    <div className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-600">
-      Document profile: {profile}
-    </div>
-    <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-6">
-      {docs.map((doc) => (
-        <UploadBox
-          key={doc.key}
-          label={doc.label}
-          subLabel={doc.subLabel}
-          docType={doc.docType}
-          currentPath={data[doc.key]}
-          onUpload={onUpload}
-          onPreview={onPreview}
-          accept={COMMON_UPLOAD_ACCEPT}
-          disabled={disabled}
-        />
-      ))}
-    </div>
-    <div className="p-6 bg-slate-50 border border-slate-200 rounded">
-      <div className="flex gap-4">
-        <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center shrink-0 mt-1"><Check size={18} strokeWidth={3} /></div>
-        <div>
-          <h5 className="font-bold text-sm text-slate-800 uppercase tracking-wider mb-2">Applicant Declaration</h5>
-          <p className="text-xs font-medium text-slate-600 leading-relaxed">
-            I hereby solemnly declare that the facts given in this application are true to the best of my knowledge and belief. I understand that any false statement will disqualify me from the admission process and lead to immediate cancellation of my candidacy.
-          </p>
+    <div className="space-y-8">
+      <SectionTitle title="8. Document Cabinet" subtitle="Upload clear scanned copies of your official certificates for verification." />
+      <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+        <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wide">
+          File Size Disclaimer: Minimum 150 KB and Maximum 5 MB per document.
+        </p>
+        <p className="text-[10px] font-semibold text-amber-700 mt-1">
+          Files outside this size range will not be uploaded. Supported formats: {COMMON_UPLOAD_LABEL}.
+        </p>
+      </div>
+      <div className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-600">
+        Document profile: {profile}
+      </div>
+      <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-6">
+        {docs.map((doc) => (
+          <UploadBox
+            key={doc.key}
+            label={doc.label}
+            subLabel={doc.subLabel}
+            docType={doc.docType}
+            currentPath={data[doc.key]}
+            onUpload={onUpload}
+            onPreview={onPreview}
+            accept={COMMON_UPLOAD_ACCEPT}
+            disabled={disabled}
+          />
+        ))}
+      </div>
+      <div className="p-6 bg-slate-50 border border-slate-200 rounded">
+        <div className="flex gap-4">
+          <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center shrink-0 mt-1"><Check size={18} strokeWidth={3} /></div>
+          <div>
+            <h5 className="font-bold text-sm text-slate-800 uppercase tracking-wider mb-2">Applicant Declaration</h5>
+            <p className="text-xs font-medium text-slate-600 leading-relaxed">
+              I hereby solemnly declare that the facts given in this application are true to the best of my knowledge and belief. I understand that any false statement will disqualify me from the admission process and lead to immediate cancellation of my candidacy.
+            </p>
+          </div>
         </div>
       </div>
     </div>
-  </div>
   );
 };
 
@@ -2485,7 +2503,7 @@ const UploadBox = ({ label, subLabel, docType, currentPath, onUpload, onPreview,
     if (!file) return;
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const allowedExts = ['pdf', 'jpg', 'jpeg'];
-    
+
     if (!allowedExts.includes(ext)) {
       toast.error(`Invalid file type: .${ext}. Only JPG, JPEG, and PDF are allowed.`);
       return;
@@ -2507,7 +2525,7 @@ const UploadBox = ({ label, subLabel, docType, currentPath, onUpload, onPreview,
 
   return (
     <div className="group relative">
-      <div 
+      <div
         onClick={() => !uploading && !disabled && !currentPath && inputRef.current?.click()}
         className={`border-2 border-dashed rounded-xl p-6 flex flex-col items-center justify-center gap-4 transition-all min-h-40 overflow-hidden relative
           ${disabled ? 'cursor-not-allowed opacity-50 bg-slate-50' : !currentPath ? 'cursor-pointer hover:border-blue-400 hover:bg-blue-50/50' : 'bg-white'}
@@ -2518,11 +2536,11 @@ const UploadBox = ({ label, subLabel, docType, currentPath, onUpload, onPreview,
         {/* Background Preview (Subtle) */}
         {isImage && (
           <div className="absolute inset-0 opacity-[0.03] grayscale pointer-events-none">
-            <img src={currentPath} alt="Preview" className="w-full h-full object-cover" />
+            <img src={resolveDocUrl(currentPath)} alt="Preview" className="w-full h-full object-cover" />
           </div>
         )}
 
-        <button 
+        <button
           type="button"
           onClick={(e) => { e.stopPropagation(); if (currentPath) onPreview(currentPath); else if (!uploading && !disabled) inputRef.current?.click(); }}
           className={`w-12 h-12 rounded-full flex items-center justify-center transition-all duration-500 z-10 group/icon
@@ -2573,7 +2591,7 @@ const PreviewModal = ({ url, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-100 flex items-center justify-center p-4">
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         onClick={onClose}
         className="absolute inset-0 bg-blue-950/40 backdrop-blur-md"
@@ -2597,7 +2615,7 @@ const PreviewModal = ({ url, onClose }) => {
             <X size={20} strokeWidth={3} />
           </button>
         </div>
-        
+
         <div className="flex-1 overflow-auto bg-slate-50 p-6 flex items-center justify-center min-h-100">
           {isImage ? (
             <img src={url} alt="Preview" className="max-w-full max-h-full object-contain rounded-lg shadow-lg" />
@@ -2607,7 +2625,7 @@ const PreviewModal = ({ url, onClose }) => {
         </div>
 
         <div className="p-4 border-t border-slate-100 bg-white flex justify-end">
-          <button 
+          <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onClose(); }}
             className="px-8 py-2.5 bg-blue-950 text-white text-[10px] font-black uppercase tracking-widest rounded-xl hover:bg-blue-900 transition-all"
@@ -2646,7 +2664,7 @@ const EducationHistory = ({ eduHistory, setEduHistory, onDistrictChange, master,
           nextStandard = String(nextStdVal);
         }
       }
-      
+
       // Copy school name, district, state
       nextSchool = lastRow.school || "";
       nextDistrict = lastRow.district || "";
@@ -2659,12 +2677,12 @@ const EducationHistory = ({ eduHistory, setEduHistory, onDistrictChange, master,
       }
     }
 
-    setEduHistory([...eduHistory, { 
-      standard: nextStandard, 
-      school: nextSchool, 
-      year: nextYear, 
-      state: nextState, 
-      district: nextDistrict 
+    setEduHistory([...eduHistory, {
+      standard: nextStandard,
+      school: nextSchool,
+      year: nextYear,
+      state: nextState,
+      district: nextDistrict
     }]);
   };
 
@@ -2770,8 +2788,8 @@ const EducationSelector = ({ selectedType, setQualifyingType, lockedType, onClea
                 ${!enabled || isLockedOut
                   ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-not-allowed'
                   : isSelected
-                  ? 'bg-blue-600 text-white border-blue-700 shadow-md ring-2 ring-blue-100'
-                  : 'bg-slate-50 text-slate-500 border-slate-600 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-600'}`}
+                    ? 'bg-blue-600 text-white border-blue-700 shadow-md ring-2 ring-blue-100'
+                    : 'bg-slate-50 text-slate-500 border-slate-600 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-600'}`}
             >
               {type}
             </button>
@@ -2844,38 +2862,38 @@ const AttemptManager = ({ type, attempts, setAttempts, selectedAttempts, setSele
       </div>
 
       {currentSelected.length > 0 && (
-      <div className="space-y-4">
-        {currentSelected.map(id => (
-          <div key={id} className="p-6 border border-slate-200 rounded-lg bg-slate-50/30">
-            <h5 className="text-[10px] font-bold text-blue-600 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
-              <span className="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[8px]">{id}</span>
-              Details for Attempt {id}
-            </h5>
-            <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
-              <FormField label="Register Number" layout="horizontal">
-                <input type="text" value={attempts[type.toUpperCase()]?.[id]?.registerNo || ''} onChange={e => updateAttemptData(id, 'registerNo', e.target.value)} disabled={disabled} className="text-sm font-bold" placeholder="Exam Register No" />
-              </FormField>
-              <FormField label="Marksheet No" layout="horizontal">
-                <input type="text" value={attempts[type.toUpperCase()]?.[id]?.marksheetNo || ''} onChange={e => updateAttemptData(id, 'marksheetNo', e.target.value)} disabled={disabled} className="text-sm font-bold" placeholder="Marksheet Serial No" />
-              </FormField>
-              <FormField label="Exam Month" layout="horizontal">
-                <select value={attempts[type.toUpperCase()]?.[id]?.month || ''} onChange={e => updateAttemptData(id, 'month', e.target.value)} disabled={disabled} className="text-sm font-bold">
-                  <option value="">Select Month</option>
-                  {['March', 'April', 'May', 'June', 'September', 'October'].map(m => <option key={m} value={m}>{m}</option>)}
-                </select>
-              </FormField>
-              <FormField label="Exam Year" layout="horizontal">
-                <input type="text" value={attempts[type.toUpperCase()]?.[id]?.year || ''} onChange={e => updateAttemptData(id, 'year', e.target.value)} disabled={disabled} maxLength={4} className="text-sm font-bold" placeholder="YYYY" />
-              </FormField>
-              <div className="md:col-span-2">
-                <FormField label="Total Marks Obtained" layout="horizontal">
-                  <input type="text" value={attempts[type.toUpperCase()]?.[id]?.totalMatch || ''} onChange={e => updateAttemptData(id, 'totalMatch', e.target.value)} disabled={disabled} className="text-sm font-bold text-blue-600" placeholder="Enter total marks" />
+        <div className="space-y-4">
+          {currentSelected.map(id => (
+            <div key={id} className="p-6 border border-slate-200 rounded-lg bg-slate-50/30">
+              <h5 className="text-[10px] font-bold text-blue-600 uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                <span className="w-5 h-5 bg-blue-600 text-white rounded-full flex items-center justify-center text-[8px]">{id}</span>
+                Details for Attempt {id}
+              </h5>
+              <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
+                <FormField label="Register Number" layout="horizontal">
+                  <input type="text" value={attempts[type.toUpperCase()]?.[id]?.registerNo || ''} onChange={e => updateAttemptData(id, 'registerNo', e.target.value)} disabled={disabled} className="text-sm font-bold" placeholder="Exam Register No" />
                 </FormField>
+                <FormField label="Marksheet No" layout="horizontal">
+                  <input type="text" value={attempts[type.toUpperCase()]?.[id]?.marksheetNo || ''} onChange={e => updateAttemptData(id, 'marksheetNo', e.target.value)} disabled={disabled} className="text-sm font-bold" placeholder="Marksheet Serial No" />
+                </FormField>
+                <FormField label="Exam Month" layout="horizontal">
+                  <select value={attempts[type.toUpperCase()]?.[id]?.month || ''} onChange={e => updateAttemptData(id, 'month', e.target.value)} disabled={disabled} className="text-sm font-bold">
+                    <option value="">Select Month</option>
+                    {['March', 'April', 'May', 'June', 'September', 'October'].map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </FormField>
+                <FormField label="Exam Year" layout="horizontal">
+                  <input type="text" value={attempts[type.toUpperCase()]?.[id]?.year || ''} onChange={e => updateAttemptData(id, 'year', e.target.value)} disabled={disabled} maxLength={4} className="text-sm font-bold" placeholder="YYYY" />
+                </FormField>
+                <div className="md:col-span-2">
+                  <FormField label="Total Marks Obtained" layout="horizontal">
+                    <input type="text" value={attempts[type.toUpperCase()]?.[id]?.totalMatch || ''} onChange={e => updateAttemptData(id, 'totalMatch', e.target.value)} disabled={disabled} className="text-sm font-bold text-blue-600" placeholder="Enter total marks" />
+                  </FormField>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
       )}
     </div>
   );

@@ -36,10 +36,10 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
 
   // Determine active qualification type
   const getQualifyingType = () => {
+    if (m?.iti === 'Yes' || m?.iti === 'yes') return 'iti';
     if (m?.hsc === 'Yes' || m?.hsc === 'yes') return 'hsc';
     if (m?.sslc === 'Yes' || m?.sslc === 'yes') return 'sslc';
-    if (m?.iti === 'Yes' || m?.iti === 'yes') return 'iti';
-    return 'hsc'; // Default
+    return 'hsc'; // Default fallback
   };
 
   const qType = getQualifyingType();
@@ -47,7 +47,7 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
 
   const getMarksData = () => {
     const subjects = [];
-    for (let i = 1; i <= 6; i++) {
+    for (let i = 1; i <= 10; i++) {
       if (m?.[`${qPrefix}_subject${i}`]) {
         subjects.push({
           name: m[`${qPrefix}_subject${i}`],
@@ -133,7 +133,7 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
             <div className="sm:absolute sm:right-0 sm:top-0 w-[3.5cm] h-[4.5cm] border border-black p-0.5 bg-white mx-auto sm:mx-0">
               <div className="w-full h-full border border-dashed border-slate-300 flex items-center justify-center overflow-hidden">
                 {s.photo ? (
-                  <img src={s.photo} alt="Photo" className="w-full h-full object-cover" />
+                  <img src={`/uploads/${s.photo}`} alt="Photo" className="w-full h-full object-cover" />
                 ) : (
                   <span className="text-[10px] text-slate-400 text-center uppercase p-4">Affix Your Recent Passport Size Photo Here</span>
                 )}

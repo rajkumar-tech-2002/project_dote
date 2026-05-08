@@ -1,6 +1,7 @@
 const PDFDocument = require('pdfkit');
 const path = require('path');
 const fs = require('fs');
+const db = require('../config/db.config');
 
 /**
  * Helper to format date strings
@@ -50,7 +51,9 @@ const drawRow = (doc, label, value, y) => {
   let displayValue = value;
   if (label === 'DATE OF BIRTH') displayValue = formatDate(value);
 
-  doc.font('Times-Bold').fontSize(9).text(String(displayValue || '—').toUpperCase(), 260, y, { width: 280 });
+  // If we are in the photo overlap zone, reduce width
+  const valueWidth = y < 300 ? 160 : 280;
+  doc.font('Times-Bold').fontSize(9).text(String(displayValue || '—').toUpperCase(), 260, y, { width: valueWidth });
   return y + 16;
 };
 
@@ -58,7 +61,7 @@ const drawRow = (doc, label, value, y) => {
  * Generate Application Form PDF
  */
 const generateApplicationPDF = async (student, marks) => {
-  return new Promise((resolve, reject) => {
+  return new Promise(async (resolve, reject) => {
     const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
     const chunks = [];
 
@@ -72,15 +75,16 @@ const generateApplicationPDF = async (student, marks) => {
       doc.image(logoPath, 70, 45, { width: 60 });
     }
 
-    doc.fontSize(14).font('Times-Bold').text('APPLICATION FORM FOR ADMISSION TO', 140, 55, { align: 'center', width: 350 });
-    doc.fontSize(14).font('Times-Bold').text('GOVERNMENT', 140, 72, { align: 'center', width: 350 });
-    doc.fontSize(14).font('Times-Bold').text('POLYTECHNIC COLLEGE 2026', 140, 89, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('APPLICATION FORM FOR ADMISSION TO', 140, 50, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('GOVERNMENT', 140, 68, { align: 'center', width: 350 });
+    doc.fontSize(14).font('Times-Bold').text('POLYTECHNIC COLLEGE 2026', 140, 86, { align: 'center', width: 350 });
 
-    doc.fontSize(10).font('Times-Bold').text(`APPLICATION NO : ${student.application_no || '—'}`, 380, 130);
-    doc.moveTo(50, 150).lineTo(545, 150).lineWidth(1.5).stroke();
+    doc.fontSize(11).font('Times-Bold').text(`APPLICATION NO :`, 350, 115);
+    doc.fontSize(11).font('Times-Bold').text(`${student.application_no || '—'}`, 455, 115, { underline: true });
+    doc.moveTo(50, 140).lineTo(545, 140).lineWidth(1.5).stroke();
 
     // --- Details ---
-    let y = 170;
+    let y = 165;
     y = drawRow(doc, 'CANDIDATE NAME', student.student_name, y);
     y = drawRow(doc, "FATHER'S/GUARDIAN'S NAME", student.father_name, y);
     y = drawRow(doc, 'MOTHER NAME', student.mother_name, y);
@@ -105,20 +109,35 @@ const generateApplicationPDF = async (student, marks) => {
     y = drawRow(doc, 'ARE YOU GOVERNMENT SCHOOL STUDENT', student.school_type === 'govt' ? 'YES' : 'NO', y);
 
     // --- Photo Box ---
-    doc.rect(420, 170, 90, 110).stroke();
+    const photoX = 425;
+    const photoY = 165;
+    const photoW = 100;
+    const photoH = 125;
+
+    let photoPath = null;
     if (student.photo) {
-      const photoPath = path.join(__dirname, '..', 'uploads', student.photo);
-      if (fs.existsSync(photoPath)) {
-        try {
-          doc.image(photoPath, 421, 171, { width: 88, height: 108 });
-        } catch (e) {
-          doc.fontSize(8).font('Times-Roman').text('Invalid Photo', 440, 220);
-        }
-      } else {
-        doc.fontSize(8).font('Times-Roman').text('Photo Not Found', 435, 220);
+      const relativePath = student.photo.replace(/\\/g, '/').replace(/^\//, '');
+      photoPath = path.join(__dirname, '..', 'uploads', relativePath);
+      
+      if (!fs.existsSync(photoPath)) {
+        const fileName = path.basename(relativePath);
+        const altPath = path.join(__dirname, '..', 'uploads', student.application_no || `student-${student.id}`, 'photo', fileName);
+        if (fs.existsSync(altPath)) photoPath = altPath;
+      }
+    }
+
+    if (photoPath && fs.existsSync(photoPath)) {
+      try {
+        doc.image(photoPath, photoX, photoY, { width: photoW, height: photoH });
+        doc.rect(photoX, photoY, photoW, photoH).stroke();
+      } catch (e) {
+        console.error('PDF Photo Error:', e);
+        doc.rect(photoX, photoY, photoW, photoH).stroke();
+        doc.fontSize(8).text('Photo Error', photoX + 5, photoY + 50);
       }
     } else {
-      doc.fontSize(8).font('Times-Roman').text('Photo', 450, 220);
+      doc.rect(photoX, photoY, photoW, photoH).stroke();
+      doc.fontSize(8).text('Photo Not Found', photoX + 15, photoY + 50);
     }
 
     // --- Special Reservation Table ---
@@ -159,12 +178,13 @@ const generateApplicationPDF = async (student, marks) => {
     y += 15;
 
     // --- Marks Table ---
-    y = checkPage(doc, y);
+    doc.addPage();
+    y = 50; 
     doc.font('Times-Bold').fontSize(11).text('QUALIFYING MARKS', 70, y);
     y += 20;
 
     if (marks) {
-      const type = (marks.hsc === 'Yes' || marks.hsc === 'yes') ? 'HSC' : (marks.sslc === 'Yes' ? 'SSLC' : 'ITI');
+      const type = (marks.iti === 'Yes' || marks.iti === 'yes') ? 'ITI' : ((marks.hsc === 'Yes' || marks.hsc === 'yes') ? 'HSC' : 'SSLC');
       doc.font('Times-Bold').fontSize(10).text(`QUALIFYING EXAMINATION : ${type}`, 70, y);
       y += 20;
 
@@ -176,7 +196,7 @@ const generateApplicationPDF = async (student, marks) => {
       doc.text('MAX', 450, y + 5);
       y += 20;
 
-      for (let i = 1; i <= 6; i++) {
+      for (let i = 1; i <= 10; i++) {
         const sub = marks[`${prefix}_subject${i}`];
         const mark = marks[`${prefix}_subject${i}_obtained_mark`];
         const max = marks[`${prefix}_subject${i}_max_mark`] || '100';
@@ -203,9 +223,18 @@ const generateApplicationPDF = async (student, marks) => {
     y += 15;
     try {
       const choices = JSON.parse(student.college_choices || '[]');
-      choices.filter(Boolean).forEach((choice, i) => {
+      const filteredChoices = choices.filter(Boolean);
+      
+      let collegeMap = {};
+      if (filteredChoices.length > 0) {
+        const [rows] = await db.query('SELECT ins_code, ins_name FROM institution_master WHERE ins_code IN (?)', [filteredChoices]);
+        rows.forEach(r => collegeMap[r.ins_code] = r.ins_name);
+      }
+
+      filteredChoices.forEach((choice, i) => {
         y = checkPage(doc, y);
-        doc.font('Times-Roman').fontSize(10).text(`${i + 1}. COLLEGE CODE : ${choice}`, 70, y);
+        const collegeName = collegeMap[choice] || 'N/A';
+        doc.font('Times-Roman').fontSize(10).text(`${i + 1}. ${choice} - ${collegeName}`, 70, y);
         y += 15;
       });
     } catch (e) {

@@ -32,8 +32,14 @@ const MyApp = () => {
       .catch(() => {})
       .finally(() => {
          // Also fetch colleges
-         axios.get('/api/master/colleges')
-           .then(res => { if (Array.isArray(res.data)) setColleges(res.data); })
+          axios.get('/api/master/colleges')
+            .then(res => { 
+              if (res.data && Array.isArray(res.data.colleges)) {
+                setColleges(res.data.colleges); 
+              } else if (Array.isArray(res.data)) {
+                setColleges(res.data); 
+              }
+            })
            .catch(() => {})
            .finally(() => setLoading(false));
       });
@@ -47,14 +53,25 @@ const MyApp = () => {
   if (!s) return <MainLayout role="student"><div className="flex items-center justify-center h-64 text-slate-500">No application data found.</div></MainLayout>;
 
   // Original overview mode
-  const subjects = m ? [
-    { name: m.hsc_subject1, obtained: m.hsc_subject1_obtained_mark, max: m.hsc_subject1_max_mark },
-    { name: m.hsc_subject2, obtained: m.hsc_subject2_obtained_mark, max: m.hsc_subject2_max_mark },
-    { name: m.hsc_subject3, obtained: m.hsc_subject3_obtained_mark, max: m.hsc_subject3_max_mark },
-    { name: m.hsc_subject4, obtained: m.hsc_subject4_obtained_mark, max: m.hsc_subject4_max_mark },
-    { name: m.hsc_subject5, obtained: m.hsc_subject5_obtained_mark, max: m.hsc_subject5_max_mark },
-    { name: m.hsc_subject6, obtained: m.hsc_subject6_obtained_mark, max: m.hsc_subject6_max_mark },
-  ].filter(sub => sub.name) : [];
+  // Dynamic qualification type detection
+  const getQualType = () => {
+    if (!m) return 'SSLC';
+    if (m.iti === 'Yes' || m.iti === 'yes') return 'ITI';
+    if (m.hsc === 'Yes' || m.hsc === 'yes') return 'HSC';
+    return 'SSLC';
+  };
+
+  const qualType = getQualType();
+  const prefix = qualType.toLowerCase();
+
+  const subjects = m ? [1, 2, 3, 4, 5, 6, 7, 8].map(i => ({
+    name: m[`${prefix}_subject${i}`],
+    obtained: m[`${prefix}_subject${i}_obtained_mark`],
+    max: m[`${prefix}_subject${i}_max_mark`]
+  })).filter(sub => sub.name) : [];
+
+  const percentage = m ? m[`${prefix}_percentage`] : null;
+  const cutoff = m ? m[`${prefix}_cutoff`] : null;
 
   const pct = Math.round(((data?.completedSteps || 0) / 9) * 100);
 
@@ -112,7 +129,7 @@ const MyApp = () => {
             </Section>
 
             {subjects.length > 0 && (
-              <Section title="Academic Performance (HSC)" icon={<FileText size={20} />}>
+              <Section title={`Academic Performance (${qualType})`} icon={<FileText size={20} />}>
                 <div className="bg-slate-50 rounded-2xl overflow-x-auto border border-slate-100">
                   <table className="w-full text-left min-w-[320px]">
                     <thead className="bg-slate-100/50">
@@ -130,11 +147,11 @@ const MyApp = () => {
                           <td className="px-6 py-4">{sub.max || '—'}</td>
                         </tr>
                       ))}
-                      {m?.hsc_percentage && (
+                      {percentage && (
                         <tr className="text-sm bg-blue-50">
                           <td className="px-6 py-4 font-bold text-slate-800">Overall</td>
-                          <td className="px-6 py-4 font-bold text-blue-700">{m.hsc_percentage}%</td>
-                          <td className="px-6 py-4 font-bold text-slate-500">Cutoff: {m.hsc_cutoff || '—'}</td>
+                          <td className="px-6 py-4 font-bold text-blue-700">{percentage}%</td>
+                          <td className="px-6 py-4 font-bold text-slate-500">Cutoff: {cutoff || '—'}</td>
                         </tr>
                       )}
                     </tbody>
@@ -146,12 +163,17 @@ const MyApp = () => {
             {s.college_choices && (
               <Section title="College Preferences" icon={<FileText size={20} />}>
                 <div className="space-y-2">
-                  {(JSON.parse(s.college_choices) || []).filter(Boolean).map((code, i) => (
-                    <div key={i} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl">
-                      <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">{i + 1}</span>
-                      <span className="font-semibold text-slate-700">College Code: {code}</span>
-                    </div>
-                  ))}
+                  {(JSON.parse(s.college_choices) || []).filter(Boolean).map((code, i) => {
+                    const col = colleges.find(c => String(c.ins_code) === String(code));
+                    return (
+                      <div key={i} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl">
+                        <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">{i + 1}</span>
+                        <span className="font-semibold text-slate-700">
+                          {code} - {col?.ins_name || 'N/A'}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </Section>
             )}
