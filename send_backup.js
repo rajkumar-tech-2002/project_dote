@@ -13,14 +13,14 @@ const transporter = nodemailer.createTransport({
     port: 465,
     secure: true,
     auth: {
-        user: "isectiondote20@tndote.com",
-        pass: "iczm rsli jbmp glwk"
+        user: "tnpolyadmission@gmail.com",
+        pass: "tnpoly2026"
     }
 });
 
 async function sendFile(filePath, partInfo = "") {
     const mailOptions = {
-        from: "\"DOTE Full Backup Service\" <isectiondote20@tndote.com>",
+        from: "\"DOTE Full Backup Service\" <tnpolyadmission@gmail.com>",
         to: "serveraids0@gmail.com, prawinkumar2k4@gmail.com, rajkumaranbazhagan98@gmail.com",
         subject: "DOTE Portal FULL ENCRYPTED Backup - " + new Date().toLocaleDateString() + " " + partInfo,
         text: "Please find attached an encrypted part " + partInfo + " of the full DOTE backup.\n\nPassword to decrypt: dote2026\n\nTo restore:\n1. Download all parts\n2. Combine them: cat dote_full_backup_*.part.* > backup.enc\n3. Decrypt: openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:dote2026 -in backup.enc -out backup.tar.gz",
