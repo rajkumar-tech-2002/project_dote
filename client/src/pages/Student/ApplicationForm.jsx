@@ -76,7 +76,7 @@ import FormField from '../../components/Common/FormField';
 const SUBJECT_CONFIG = {
   SSLC: { count: 5, subjects: ['Tamil', 'English', 'Maths', 'Science', 'Social Science'], maxPerSubject: 100 },
   HSC: { count: 6, subjects: ['Tamil', 'English', 'Maths', 'Physics', 'Chemistry', 'Biology / CS'], maxPerSubject: 100 },
-  ITI: { count: 7, subjects: ['Trade Theory', 'Trade Practical', 'Engineering Drawing', 'Workshop Calc. & Science', 'Employability Skills', 'Social Studies', 'Environmental Education'], maxPerSubject: 100, optionalFrom: 6 }
+  ITI: { count: 7, subjects: ['Trade Theory', 'Trade Practical', 'Engineering Drawing', 'Workshop Calc. & Science', 'Employability Skills', 'Social Studies', 'Environmental Education'], maxPerSubject: 100, optionalFrom: 4 }
 };
 
 const MARK_TAB_ORDER = ['SSLC', 'HSC', 'ITI'];
