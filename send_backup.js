@@ -19,11 +19,16 @@ const transporter = nodemailer.createTransport({
 });
 
 async function sendFile(filePath, partInfo = "") {
+    const isGzip = filePath.endsWith(".gz");
     const mailOptions = {
-        from: "\"DOTE Full Backup Service\" <tnpolyadmission@gmail.com>",
+        from: "\"DOTE Backup Service\" <tnpolyadmission@gmail.com>",
         to: "serveraids0@gmail.com, prawinkumar2k4@gmail.com, rajkumaranbazhagan98@gmail.com",
-        subject: "DOTE Portal FULL ENCRYPTED Backup - " + new Date().toLocaleDateString() + " " + partInfo,
-        text: "Please find attached an encrypted part " + partInfo + " of the full DOTE backup.\n\nPassword to decrypt: dote2026\n\nTo restore:\n1. Download all parts\n2. Combine them: cat dote_full_backup_*.part.* > backup.enc\n3. Decrypt: openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:dote2026 -in backup.enc -out backup.tar.gz",
+        subject: isGzip 
+            ? "DOTE Database Backup - " + new Date().toLocaleDateString()
+            : "DOTE Portal FULL ENCRYPTED Backup - " + new Date().toLocaleDateString() + " " + partInfo,
+        text: isGzip
+            ? "Please find attached the compressed database backup of the DOTE Portal.\n\nTo restore:\n1. Decompress: gzip -d " + path.basename(filePath) + "\n2. Import the resulting SQL file into your database."
+            : "Please find attached an encrypted part " + partInfo + " of the full DOTE backup.\n\nPassword to decrypt: dote2026\n\nTo restore:\n1. Download all parts\n2. Combine them: cat dote_full_backup_*.part.* > backup.enc\n3. Decrypt: openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:dote2026 -in backup.enc -out backup.tar.gz",
         attachments: [
             {
                 filename: path.basename(filePath),
@@ -58,7 +63,7 @@ async function run() {
         } else {
             await sendFile(FILE_OR_DIR);
         }
-        console.log("🏁 All encrypted parts sent successfully!");
+        console.log("🏁 Backup files sent successfully!");
     } catch (err) {
         console.error("💥 Execution failed:", err);
         process.exit(1);
