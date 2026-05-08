@@ -14,7 +14,7 @@ const transporter = nodemailer.createTransport({
     secure: true,
     auth: {
         user: "tnpolyadmission@gmail.com",
-        pass: "tnpoly2026"
+        pass: "zuoh rurt hnmx traa"
     }
 });
 
