@@ -100,7 +100,7 @@ const ConsolidatedPolytechnicReport = () => {
 
     // 2. Build Worksheet Data (AOA)
     const numDates = uniqueDates.length;
-    const totalCols = 2 + (numDates * 2); // Sl.No, Diploma, (Dates * 2)
+    const totalCols = 2 + (numDates * 2) + 2; // Sl.No, Diploma, (Dates * 2), Till Date (Reg + Pay)
 
     const headingMain = new Array(totalCols).fill("");
     headingMain[0] = 'DIRECTORATE OF TECHNICAL EDUCATION - 600 025';
@@ -115,31 +115,40 @@ const ConsolidatedPolytechnicReport = () => {
       [`Exported Date & Time : ${formatDateTime(new Date())}`]
     ];
 
-    // Header Row 1: Dates
+    // Header Row 1: Dates + Till Date
     const headerRow1 = ["Sl. No.", "Diploma"];
     uniqueDates.forEach(date => {
       const dottedDate = date.replace(/-/g, '.');
       headerRow1.push(`As on ${dottedDate}`, "");
     });
+    headerRow1.push("Till Date", "");
 
     // Header Row 2: Reg/Pay labels
     const headerRow2 = ["", ""];
     uniqueDates.forEach(() => {
       headerRow2.push("Total Registration", "Payment Done");
     });
+    headerRow2.push("Total Registration", "Payment Done");
 
-    // Table Data Rows
+    // Table Data Rows (with Till Date totals per admission type)
     const dataRows = admissionTypes.map((type, idx) => {
       const row = [idx + 1, type];
+      let tillDateReg = 0;
+      let tillDatePay = 0;
       uniqueDates.forEach(date => {
         const d = dataMap[type][date];
         row.push(d.reg, d.pay);
+        tillDateReg += d.reg;
+        tillDatePay += d.pay;
       });
+      row.push(tillDateReg, tillDatePay);
       return row;
     });
 
-    // Footer Total Row
+    // Footer Total Row (with Till Date grand totals)
     const footerRow = ["", "Total"];
+    let grandTotalReg = 0;
+    let grandTotalPay = 0;
     uniqueDates.forEach(date => {
       let colReg = 0;
       let colPay = 0;
@@ -148,7 +157,10 @@ const ConsolidatedPolytechnicReport = () => {
         colPay += dataMap[type][date].pay;
       });
       footerRow.push(colReg, colPay);
+      grandTotalReg += colReg;
+      grandTotalPay += colPay;
     });
+    footerRow.push(grandTotalReg, grandTotalPay);
 
     const worksheetData = [
       headingMain,
@@ -179,6 +191,10 @@ const ConsolidatedPolytechnicReport = () => {
       merges.push({ s: { r: tableHeaderStartRow, c: startCol }, e: { r: tableHeaderStartRow, c: startCol + 1 } });
     }
 
+    // Merge "Till Date" header horizontally
+    const tillDateStartCol = 2 + (numDates * 2);
+    merges.push({ s: { r: tableHeaderStartRow, c: tillDateStartCol }, e: { r: tableHeaderStartRow, c: tillDateStartCol + 1 } });
+
     ws['!merges'] = merges;
 
     // Set column widths
@@ -189,6 +205,8 @@ const ConsolidatedPolytechnicReport = () => {
     for (let i = 0; i < numDates * 2; i++) {
       colWidths.push({ wch: 18 });
     }
+    // Till Date columns
+    colWidths.push({ wch: 18 }, { wch: 18 });
     ws['!cols'] = colWidths;
 
     const wb = XLSX.utils.book_new();
