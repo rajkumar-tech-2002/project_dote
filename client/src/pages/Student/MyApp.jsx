@@ -68,7 +68,7 @@ const MyApp = () => {
     name: m[`${prefix}_subject${i}`],
     obtained: m[`${prefix}_subject${i}_obtained_mark`],
     max: m[`${prefix}_subject${i}_max_mark`]
-  })).filter(sub => sub.name) : [];
+  })).filter(sub => sub.name && (sub.obtained !== null && sub.obtained !== undefined && sub.obtained !== '')) : [];
 
   const percentage = m ? m[`${prefix}_percentage`] : null;
   const cutoff = m ? m[`${prefix}_cutoff`] : null;

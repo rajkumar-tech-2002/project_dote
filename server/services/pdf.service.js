@@ -200,7 +200,7 @@ const generateApplicationPDF = async (student, marks) => {
         const sub = marks[`${prefix}_subject${i}`];
         const mark = marks[`${prefix}_subject${i}_obtained_mark`];
         const max = marks[`${prefix}_subject${i}_max_mark`] || '100';
-        if (sub) {
+        if (sub && (mark !== null && mark !== undefined && mark !== '')) {
           y = checkPage(doc, y);
           doc.rect(70, y, 475, 20).stroke();
           doc.font('Times-Roman').fontSize(9).text(`${sub}`, 75, y + 5);
