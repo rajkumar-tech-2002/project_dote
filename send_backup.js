@@ -19,16 +19,29 @@ const transporter = nodemailer.createTransport({
 });
 
 async function sendFile(filePath, partInfo = "") {
+    const isZip = filePath.endsWith(".zip");
+    const isSql = filePath.endsWith(".sql");
     const isGzip = filePath.endsWith(".gz");
+    
+    let subject = "DOTE Portal FULL ENCRYPTED Backup - " + new Date().toLocaleDateString() + " " + partInfo;
+    let text = "Please find attached an encrypted part " + partInfo + " of the full DOTE backup.\n\nPassword to decrypt: dote2026\n\nTo restore:\n1. Download all parts\n2. Combine them: cat dote_full_backup_*.part.* > backup.enc\n3. Decrypt: openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:dote2026 -in backup.enc -out backup.tar.gz";
+
+    if (isZip) {
+        subject = "DOTE Database Backup (ZIP) - " + new Date().toLocaleDateString();
+        text = "Please find attached the database backup of the DOTE Portal as a standard ZIP file.\n\nTo open:\nSimply double-click the attached .zip file on your computer to extract the plain .sql file.\n\nTo restore:\nImport the extracted .sql file directly into your database.";
+    } else if (isSql) {
+        subject = "DOTE Database Backup (SQL) - " + new Date().toLocaleDateString();
+        text = "Please find attached the database backup of the DOTE Portal as a plain SQL file.\n\nTo open:\nYou can open this .sql file directly with Notepad or any text editor on any computer.\n\nTo restore:\nImport this .sql file directly into your database.";
+    } else if (isGzip) {
+        subject = "DOTE Database Backup (GZIP) - " + new Date().toLocaleDateString();
+        text = "Please find attached the compressed database backup of the DOTE Portal.\n\nTo restore:\n1. Decompress: gzip -d " + path.basename(filePath) + "\n2. Import the resulting SQL file into your database.";
+    }
+
     const mailOptions = {
         from: "\"DOTE Backup Service\" <tnpolyadmission@gmail.com>",
         to: "serveraids0@gmail.com, prawinkumar2k4@gmail.com, rajkumaranbazhagan98@gmail.com",
-        subject: isGzip 
-            ? "DOTE Database Backup - " + new Date().toLocaleDateString()
-            : "DOTE Portal FULL ENCRYPTED Backup - " + new Date().toLocaleDateString() + " " + partInfo,
-        text: isGzip
-            ? "Please find attached the compressed database backup of the DOTE Portal.\n\nTo restore:\n1. Decompress: gzip -d " + path.basename(filePath) + "\n2. Import the resulting SQL file into your database."
-            : "Please find attached an encrypted part " + partInfo + " of the full DOTE backup.\n\nPassword to decrypt: dote2026\n\nTo restore:\n1. Download all parts\n2. Combine them: cat dote_full_backup_*.part.* > backup.enc\n3. Decrypt: openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:dote2026 -in backup.enc -out backup.tar.gz",
+        subject,
+        text,
         attachments: [
             {
                 filename: path.basename(filePath),
