@@ -22,11 +22,25 @@ async function sendFile(filePath, partInfo = "") {
     const isZip = filePath.endsWith(".zip");
     const isSql = filePath.endsWith(".sql");
     const isGzip = filePath.endsWith(".gz");
+    const isZipPart = filePath.includes(".zip.part.");
     
     let subject = "DOTE Portal FULL ENCRYPTED Backup - " + new Date().toLocaleDateString() + " " + partInfo;
     let text = "Please find attached an encrypted part " + partInfo + " of the full DOTE backup.\n\nPassword to decrypt: dote2026\n\nTo restore:\n1. Download all parts\n2. Combine them: cat dote_full_backup_*.part.* > backup.enc\n3. Decrypt: openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:dote2026 -in backup.enc -out backup.tar.gz";
 
-    if (isZip) {
+    if (isZipPart) {
+        subject = "DOTE Full Backup (ZIP Part) - " + new Date().toLocaleDateString() + " " + partInfo;
+        text = "Please find attached part " + partInfo + " of the DOTE Full Backup (containing Code + Uploads + Database).\n\n" +
+               "This is a standard ZIP file split into parts to bypass email size limits. No encryption is used!\n\n" +
+               "To combine and open on Windows:\n" +
+               "1. Download all parts into the same folder on your computer.\n" +
+               "2. Open Command Prompt (cmd) in that folder and run:\n" +
+               "   copy /b dote_backup_*.part.* backup.zip\n" +
+               "3. Double-click the resulting 'backup.zip' file to extract everything instantly!\n\n" +
+               "To combine and open on Mac / Linux:\n" +
+               "1. Open Terminal in the downloads folder and run:\n" +
+               "   cat dote_backup_*.part.* > backup.zip\n" +
+               "2. Double-click 'backup.zip' to unzip.";
+    } else if (isZip) {
         subject = "DOTE Database Backup (ZIP) - " + new Date().toLocaleDateString();
         text = "Please find attached the database backup of the DOTE Portal as a standard ZIP file.\n\nTo open:\nSimply double-click the attached .zip file on your computer to extract the plain .sql file.\n\nTo restore:\nImport the extracted .sql file directly into your database.";
     } else if (isSql) {
