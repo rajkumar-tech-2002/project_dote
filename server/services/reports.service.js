@@ -129,7 +129,7 @@ exports.fetchReportData = async (type, filters, insCodeFilter = null) => {
   applyPaymentStatusFilter(whereParts, filters.paymentStatus, filters.paidOnly);
   if (insCodeFilter) {
     whereParts.push('college_choices LIKE ?');
-    params.push(`%${insCodeFilter}%`);
+    params.push(`%"${insCodeFilter}"%`);
   }
 
   const where = whereParts.join(' AND ');
@@ -266,7 +266,7 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
     if (codes.length > 0) {
       const orParts = codes.map(() => 'college_choices LIKE ?');
       whereParts.push(`(${orParts.join(' OR ')})`);
-      sqlParams.push(...codes.map(c => `%${c}%`));
+      sqlParams.push(...codes.map(c => `%"${c}"%`));
     }
   }
 
@@ -426,13 +426,17 @@ exports.fetchConsolidatedPolytechnicReport = async (filters) => {
   }
 
   if (appType) {
-    whereParts.push("admission_type = ?");
-    params.push(appType);
+    if (appType === 'First Year') {
+      whereParts.push("admission_type LIKE 'First Year%'");
+    } else {
+      whereParts.push("admission_type = ?");
+      params.push(appType);
+    }
   }
 
   if (college) {
     whereParts.push("college_choices LIKE ?");
-    params.push(`%${college}%`);
+    params.push(`%"${college}"%`);
   }
 
   // Date filter on created_at for registration grouping
@@ -499,8 +503,12 @@ exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
   }
 
   if (appType) {
-    whereParts.push("sm.admission_type = ?");
-    params.push(appType);
+    if (appType === 'First Year') {
+      whereParts.push("sm.admission_type LIKE 'First Year%'");
+    } else {
+      whereParts.push("sm.admission_type = ?");
+      params.push(appType);
+    }
   }
 
   let imWhere = '1=1';

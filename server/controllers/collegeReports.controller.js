@@ -17,8 +17,7 @@ const getCollegeApplicationReports = async (req, res) => {
       return res.status(400).json({ message: `Invalid report type. Use one of: ${REPORT_TYPES_COLLEGE.join(', ')}` });
     }
     const filters = parseFilters(req.query);
-    filters.submittedOnly = true;
-    filters.paidOnly = true;
+    // Remove forced filters to respect UI selection
     const { rows, note } = await fetchReportData(type, filters, insCode);
     const totalCount = rows.reduce((s, r) => s + r.count, 0);
 
@@ -42,9 +41,7 @@ const getUnifiedCollegeReport = async (req, res) => {
   try {
     const insCode = req.user.id;
     const query = {
-      ...req.query,
-      submittedOnly: 'true',
-      paidOnly: 'true'
+      ...req.query
     };
     const data = await fetchUnifiedReportData(query, insCode);
     res.json({
@@ -66,8 +63,7 @@ const exportCollegeApplicationReport = async (req, res) => {
       return res.status(400).json({ message: `Invalid report type. Use one of: ${REPORT_TYPES_COLLEGE.join(', ')}` });
     }
     const filters = parseFilters(req.query);
-    filters.submittedOnly = true;
-    filters.paidOnly = true;
+    // Remove forced filters to respect UI selection
     const { rows, note } = await fetchReportData(type, filters, insCode);
     const { buffer, filename } = buildReportXlsxBuffer(rows, type, filters, note || null, 'dote-college', SCOPE_EXCEL_NOTE);
 
