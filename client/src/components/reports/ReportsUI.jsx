@@ -188,7 +188,8 @@ export const ReportFilters = ({ filters, onFilterChange, onSearch, onReset, onEx
             value={filters.appType || ""}
             onChange={(val) => onFilterChange('appType', val)}
             options={[
-              { value: 'First Year', label: 'First Year' },
+              { value: 'First Year', label: 'First Year (Total)' },
+              { value: 'First Year (Renewable Energy & Digital Manufacturing Technology)', label: 'First Year (Special)' },
               { value: 'Lateral Entry', label: 'Lateral Entry' },
               { value: 'Part Time', label: 'Part Time' },
             ]}

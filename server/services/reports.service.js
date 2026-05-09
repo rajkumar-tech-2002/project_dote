@@ -251,7 +251,14 @@ exports.fetchUnifiedReportData = async (params, insCodeFilter = null) => {
     }
   }
   if (hostel) { whereParts.push('hostel_choice = ?'); sqlParams.push(hostel === 'Yes' ? 'yes' : 'no'); }
-  if (appType) { whereParts.push('admission_type = ?'); sqlParams.push(appType); }
+  if (appType) {
+    if (appType === 'First Year') {
+      whereParts.push("admission_type LIKE 'First Year%'");
+    } else {
+      whereParts.push('admission_type = ?');
+      sqlParams.push(appType);
+    }
+  }
   
   const targetCode = college || insCodeFilter;
   if (targetCode) {
@@ -448,7 +455,7 @@ exports.fetchConsolidatedPolytechnicReport = async (filters) => {
 
   const query = `
     SELECT 
-      admission_type, 
+      CASE WHEN admission_type LIKE 'First Year%' THEN 'First Year' ELSE admission_type END as admission_type, 
       DATE(created_at) as report_date, 
       COUNT(*) as total_registration,
       SUM(
@@ -462,7 +469,9 @@ exports.fetchConsolidatedPolytechnicReport = async (filters) => {
       ) as payment_done
     FROM student_master
     WHERE ${whereClause}
-    GROUP BY admission_type, DATE(created_at)
+    GROUP BY 
+      CASE WHEN admission_type LIKE 'First Year%' THEN 'First Year' ELSE admission_type END, 
+      DATE(created_at)
     ORDER BY DATE(created_at) ASC, admission_type ASC
   `;
 
@@ -535,8 +544,8 @@ exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
       im.ins_district,
       im.ins_sanctioned_intake,
       DATE(sm.created_at) as report_date,
-      SUM(CASE WHEN sm.admission_type = 'First Year' THEN 1 ELSE 0 END) as fy_reg,
-      SUM(CASE WHEN sm.admission_type = 'First Year' AND ${payCase} THEN 1 ELSE 0 END) as fy_pay,
+      SUM(CASE WHEN sm.admission_type LIKE 'First Year%' THEN 1 ELSE 0 END) as fy_reg,
+      SUM(CASE WHEN sm.admission_type LIKE 'First Year%' AND ${payCase} THEN 1 ELSE 0 END) as fy_pay,
       SUM(CASE WHEN sm.admission_type = 'Part Time' THEN 1 ELSE 0 END) as pt_reg,
       SUM(CASE WHEN sm.admission_type = 'Part Time' AND ${payCase} THEN 1 ELSE 0 END) as pt_pay,
       SUM(CASE WHEN sm.admission_type = 'Lateral Entry' THEN 1 ELSE 0 END) as le_reg,

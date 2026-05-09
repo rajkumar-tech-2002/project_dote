@@ -44,7 +44,12 @@ const findStudentByLoginIdentifier = async (identifier) => {
   return row || null;
 };
 
-const STUDENT_ADMISSION_TYPES = ['First Year', 'Lateral Entry', 'Part Time'];
+const STUDENT_ADMISSION_TYPES = [
+  'First Year',
+  'First Year (Renewable Energy & Digital Manufacturing Technology)',
+  'Lateral Entry',
+  'Part Time'
+];
 
 const normalizeAdmissionType = (value) => {
   const raw = value != null ? String(value).trim() : '';
@@ -53,6 +58,7 @@ const normalizeAdmissionType = (value) => {
   }
   if (raw === 'first_year') return 'First Year';
   if (raw === 'part_time') return 'Part Time';
+  if (raw.includes('Renewable Energy')) return 'First Year (Renewable Energy & Digital Manufacturing Technology)';
   return raw;
 };
 

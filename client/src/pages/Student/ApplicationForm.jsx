@@ -87,21 +87,30 @@ const normalizeAdmissionType = (value) => {
     return 'Lateral Entry';
   }
   if (raw === 'first_year') return 'First Year';
+  if (raw.includes('Renewable Energy')) return 'First Year (Special)';
   if (raw === 'part_time') return 'Part Time';
   return raw;
+};
+
+const isFirstYearAdmissionType = (value) => {
+  const n = normalizeAdmissionType(value);
+  return n === 'First Year' || n === 'First Year (Special)';
 };
 
 const isLateralEntryAdmission = (value) => normalizeAdmissionType(value) === 'Lateral Entry';
 
 const getAdmissionMarkTabConfig = (admissionType) => {
-  const raw = normalizeAdmissionType(admissionType);
-  const isFirstYear = raw === 'First Year';
-  const isLateral = isLateralEntryAdmission(raw);
-  const isPartTime = raw === 'Part Time';
+  const rawNormalized = normalizeAdmissionType(admissionType);
+  const isFirstYear = isFirstYearAdmissionType(rawNormalized);
+  const isLateral = isLateralEntryAdmission(rawNormalized);
+  const isPartTime = rawNormalized === 'Part Time';
+  const isSpecialFY = rawNormalized === 'First Year (Special)';
 
   return MARK_TAB_ORDER.map((type) => {
     let enabled = true;
-    if (isFirstYear) {
+    if (isSpecialFY) {
+      enabled = type === 'HSC';
+    } else if (isFirstYear) {
       enabled = type === 'SSLC';
     } else if (isLateral) {
       enabled = type !== 'SSLC';
@@ -130,7 +139,10 @@ const COMMON_UPLOAD_ACCEPT = '.pdf,.jpg,.jpeg';
 const COMMON_UPLOAD_LABEL = 'PDF / JPG / JPEG';
 
 const getDocumentProfile = (data) => {
-  const raw = normalizeAdmissionType(data?.qualifyingType || data?.admissionType || '');
+  const admissionType = normalizeAdmissionType(data?.admissionType || '');
+  if (admissionType === 'First Year (Special)') return 'HSC';
+  
+  const raw = normalizeAdmissionType(data?.qualifyingType || admissionType);
   const upper = raw.toUpperCase();
   if (['ITI', 'HSC', 'SSLC'].includes(upper)) return upper;
   return 'SSLC';
@@ -1943,7 +1955,7 @@ const ParentDetails = ({ data, errors, onChange, disabled }) => (
 );
 
 const AcademicDetails = ({ data, errors, onChange, onDistrictChange, onEduHistDistrictChange, master, eduHistory, setEduHistory, disabled }) => {
-  const isFirstYearAdmission = normalizeAdmissionType(data.admissionType) === 'First Year';
+  const isFirstYearAdmission = isFirstYearAdmissionType(data.admissionType);
 
   return (
     <div className="space-y-12">
@@ -2643,7 +2655,7 @@ const PreviewModal = ({ url, onClose }) => {
 // ─────────────────────────────────────────────────────────
 
 const EducationHistory = ({ eduHistory, setEduHistory, onDistrictChange, master, disabled, admissionType }) => {
-  const isFirstYearAdmission = normalizeAdmissionType(admissionType) === 'First Year';
+  const isFirstYearAdmission = isFirstYearAdmissionType(admissionType);
   const allowedStandards = isFirstYearAdmission ? ['6', '7', '8', '9', '10'] : ['6', '7', '8', '9', '10', '11', '12'];
 
   const addRow = () => {
