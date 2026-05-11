@@ -756,7 +756,7 @@ const ApplicationForm = () => {
       if (name === 'aadhaar' && cleanValue.length > 12) return;
       if (name === 'mobile' && cleanValue.length > 10) return;
       if (name === 'alternateMobile' && cleanValue.length > 10) return;
-      if (name === 'emisNumber' && cleanValue.length > 12) return;
+      if (name === 'emisNumber' && cleanValue.length > 21) return;
 
       setFormData(prev => ({ ...prev, [name]: cleanValue }));
     } else if (name === 'lastInstitute') {
@@ -1995,8 +1995,8 @@ const AcademicDetails = ({ data, errors, onChange, onDistrictChange, onEduHistDi
         </FormField>
         {/* </div> */}
 
-        <FormField label="Emis Number" required error={errors.emisNumber} disabled={disabled} layout="horizontal">
-          <input type="text" name="emisNumber" value={data.emisNumber} onChange={onChange} placeholder="12 digit No" required disabled={disabled} />
+        <FormField label="EMIS Number" required error={errors.emisNumber} disabled={disabled} layout="horizontal">
+          <input type="text" name="emisNumber" value={data.emisNumber} onChange={onChange} placeholder="EMIS Number" required disabled={disabled} />
         </FormField>
 
         <FormField label="Institution District (Required)" required={true} error={errors.lastInstituteDistrict} disabled={disabled} layout="horizontal">

@@ -83,7 +83,7 @@ const Register = () => {
     }).catch(() => {
       setAdmissionOptions([
         { value: 'First Year', label: 'First Year' },
-        { value: 'First Year (Renewable Energy & Digital Manufacturing Technology)', label: 'First Year (Special)' },
+        { value: 'First Year (Renewable Energy (or) Digital Manufacturing Technology)', label: 'First Year (Special)' },
         { value: 'Lateral Entry', label: 'Lateral Entry' },
         { value: 'Part Time', label: 'Part Time' },
       ]);
