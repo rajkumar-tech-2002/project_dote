@@ -46,7 +46,7 @@ const findStudentByLoginIdentifier = async (identifier) => {
 
 const STUDENT_ADMISSION_TYPES = [
   'First Year',
-  'First Year (Renewable Energy & Digital Manufacturing Technology)',
+  'First Year (Renewable Energy (or) Digital Manufacturing Technology)',
   'Lateral Entry',
   'Part Time'
 ];
@@ -58,7 +58,7 @@ const normalizeAdmissionType = (value) => {
   }
   if (raw === 'first_year') return 'First Year';
   if (raw === 'part_time') return 'Part Time';
-  if (raw.includes('Renewable Energy')) return 'First Year (Renewable Energy & Digital Manufacturing Technology)';
+  if (raw.includes('Renewable Energy')) return 'First Year (Renewable Energy (or) Digital Manufacturing Technology)';
   return raw;
 };
 
