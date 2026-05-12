@@ -6,12 +6,12 @@ import AppRoutes from './routes/AppRoutes';
 import Maintenance from './pages/Maintenance';
 
 function App() {
-  // // Toggle this to true to enable maintenance mode
-  // const isMaintenanceMode = true;
+  // Toggle this to true to enable maintenance mode
+  const isMaintenanceMode = true;
 
-  // if (isMaintenanceMode) {
-  //   return <Maintenance />;
-  // }
+  if (isMaintenanceMode) {
+    return <Maintenance />;
+  }
 
   return (
     <Router>
