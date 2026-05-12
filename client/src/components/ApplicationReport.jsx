@@ -3,6 +3,14 @@ import { FileText } from 'lucide-react';
 import govtLogo from '../assets/govt_logo.png';
 import { formatDate, formatDateTime } from '../utils/dateUtils';
 
+const resolveDocUrl = (path) => {
+  if (!path) return "";
+  if (path.startsWith('http') || path.startsWith('data:') || path.startsWith('blob:')) return path;
+  // Clean path: remove leading slashes and redundant 'uploads/' segments
+  const cleanPath = path.replace(/^\/+/, '').replace(/^uploads\//, '');
+  return `/uploads/${cleanPath}`;
+};
+
 const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
   const s = data?.student;
   const m = data?.marks;
@@ -133,7 +141,7 @@ const ApplicationReport = ({ data, colleges = [], headerActions = null }) => {
             <div className="sm:absolute sm:right-0 sm:top-0 w-[3.5cm] h-[4.5cm] border border-black p-0.5 bg-white mx-auto sm:mx-0">
               <div className="w-full h-full border border-dashed border-slate-300 flex items-center justify-center overflow-hidden">
                 {s.photo ? (
-                  <img src={`/uploads/${s.photo}`} alt="Photo" className="w-full h-full object-cover" />
+                  <img src={resolveDocUrl(s.photo)} alt="Photo" className="w-full h-full object-cover" />
                 ) : (
                   <span className="text-[10px] text-slate-400 text-center uppercase p-4">Affix Your Recent Passport Size Photo Here</span>
                 )}

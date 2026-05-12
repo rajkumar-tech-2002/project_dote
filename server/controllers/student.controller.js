@@ -11,7 +11,7 @@ const DOC_FOLDER_MAP = {
   photo: 'photo',
   marksheet: 'marksheet',
   community: 'community',
-  tc: 'transfer',
+  tc: 'tc',
   experience: 'experience',
 };
 

@@ -116,11 +116,12 @@ const generateApplicationPDF = async (student, marks) => {
 
     let photoPath = null;
     if (student.photo) {
-      const relativePath = student.photo.replace(/\\/g, '/').replace(/^\//, '');
-      photoPath = path.join(__dirname, '..', 'uploads', relativePath);
+      // Clean path: remove leading slashes and redundant 'uploads/' segments
+      const cleanRelativePath = student.photo.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^uploads\//, '');
+      photoPath = path.join(__dirname, '..', 'uploads', cleanRelativePath);
       
       if (!fs.existsSync(photoPath)) {
-        const fileName = path.basename(relativePath);
+        const fileName = path.basename(cleanRelativePath);
         const altPath = path.join(__dirname, '..', 'uploads', student.application_no || `student-${student.id}`, 'photo', fileName);
         if (fs.existsSync(altPath)) photoPath = altPath;
       }
@@ -251,7 +252,8 @@ const generateApplicationPDF = async (student, marks) => {
 
     for (const d of docsToAppend) {
       if (d.path) {
-        const filePath = path.join(__dirname, '..', 'uploads', d.path);
+        const cleanDocPath = d.path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^uploads\//, '');
+        const filePath = path.join(__dirname, '..', 'uploads', cleanDocPath);
         if (fs.existsSync(filePath)) {
           try {
             doc.addPage();

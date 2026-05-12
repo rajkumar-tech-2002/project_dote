@@ -16,10 +16,20 @@ const formatDate = (dateStr) => {
   }
 };
 
+const resolveDocUrl = (path) => {
+  if (!path) return "";
+  if (path.startsWith('http') || path.startsWith('data:') || path.startsWith('blob:')) return path;
+  const cleanPath = path.replace(/^\/+/, '').replace(/^uploads\//, '');
+  return `/uploads/${cleanPath}`;
+};
+
 const MyApp = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [colleges, setColleges] = useState([]);
+  const [uploading, setUploading] = useState(null); // Tracks which doc is uploading
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState(null);
 
   useEffect(() => {
     setLoading(true);
@@ -75,6 +85,48 @@ const MyApp = () => {
 
   const pct = Math.round(((data?.completedSteps || 0) / 9) * 100);
 
+  const handleFileUpdate = async (docType, file) => {
+    if (!file) return;
+    
+    // Simple validation
+    const allowed = ['image/jpeg', 'image/jpg', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+      setError('Invalid file type. Only JPG and PDF are allowed.');
+      return;
+    }
+    
+    if (file.size < 145000) {
+      setError('File too small. Minimum 150 KB required.');
+      return;
+    }
+
+    setUploading(docType);
+    setError(null);
+    setSuccess(null);
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const res = await axios.post(`/api/student/upload?docType=${docType}`, formData, {
+        withCredentials: true,
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      if (res.data.success) {
+        setSuccess(`${docType.toUpperCase()} updated successfully!`);
+        // Refresh data
+        const refreshRes = await axios.get('/api/student/me', { withCredentials: true });
+        if (refreshRes.data.success) setData(refreshRes.data);
+      }
+    } catch (err) {
+      console.error(err);
+      setError(err.response?.data?.message || 'Failed to upload document.');
+    } finally {
+      setUploading(null);
+    }
+  };
+
   return (
     <MainLayout role="student">
       <div className="space-y-8">
@@ -91,6 +143,22 @@ const MyApp = () => {
             </button>
           </div>
         </div>
+
+        {error && (
+          <div className="bg-red-50 border border-red-100 text-red-600 px-6 py-4 rounded-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+            <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+            <span className="font-semibold text-sm">{error}</span>
+            <button onClick={() => setError(null)} className="ml-auto text-red-400 hover:text-red-600 transition-colors">✕</button>
+          </div>
+        )}
+
+        {success && (
+          <div className="bg-emerald-50 border border-emerald-100 text-emerald-600 px-6 py-4 rounded-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="font-semibold text-sm">{success}</span>
+            <button onClick={() => setSuccess(null)} className="ml-auto text-emerald-400 hover:text-emerald-600 transition-colors">✕</button>
+          </div>
+        )}
 
         <div className="bg-linear-to-r from-blue-600 to-indigo-600 rounded-3xl p-1 text-white shadow-xl">
           <div className="bg-[#1e1e1e]/20 backdrop-blur-sm rounded-[22px] p-4 sm:p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 md:gap-8">
@@ -198,12 +266,14 @@ const MyApp = () => {
             </Section>
 
             <Section title="Documents" icon={<FileText size={20} />}>
-              <div className="space-y-2">
-                <DocStatus label="Photo" path={s.photo} />
-                <DocStatus label="Transfer Cert" path={s.transfer_certificate} />
-                <DocStatus label="Marksheet" path={s.marksheet_certificate} />
-                <DocStatus label="Community Cert" path={s.community_certificate} />
-                <DocStatus label="Experience Cert" path={s.experience_certificate || s.experinece_certificate} />
+              <div className="space-y-3">
+                <DocStatus label="Photo" path={s.photo} onUpload={(file) => handleFileUpdate('photo', file)} isUploading={uploading === 'photo'} />
+                <DocStatus label="Transfer Cert" path={s.transfer_certificate} onUpload={(file) => handleFileUpdate('tc', file)} isUploading={uploading === 'tc'} />
+                <DocStatus label="Marksheet" path={s.marksheet_certificate} onUpload={(file) => handleFileUpdate('marksheet', file)} isUploading={uploading === 'marksheet'} />
+                <DocStatus label="Community Cert" path={s.community_certificate} onUpload={(file) => handleFileUpdate('community', file)} isUploading={uploading === 'community'} />
+                {(s.experience_certificate || s.experinece_certificate || (m && m.iti === 'Yes')) && (
+                  <DocStatus label="Experience Cert" path={s.experience_certificate || s.experinece_certificate} onUpload={(file) => handleFileUpdate('experience', file)} isUploading={uploading === 'experience'} />
+                )}
               </div>
             </Section>
           </div>
@@ -237,11 +307,51 @@ const Badge = ({ label, active }) => (
   </div>
 );
 
-const DocStatus = ({ label, path }) => (
-  <div className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm ${path ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-400'}`}>
-    <span className="font-semibold">{label}</span>
-    <span className="text-xs">{path ? '✓ Uploaded' : 'Pending'}</span>
-  </div>
-);
+const DocStatus = ({ label, path, onUpload, isUploading }) => {
+  // Use a unique ID for each document type's file input
+  const id = `upload-${label.replace(/\s+/g, '-').toLowerCase()}`;
+
+  return (
+    <div className={`group flex items-center justify-between px-4 py-3 rounded-2xl border transition-all duration-300 ${path ? 'bg-emerald-50/50 border-emerald-100 text-emerald-700' : 'bg-slate-50 border-slate-100 text-slate-400'}`}>
+      <div className="flex items-center gap-3">
+        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${path ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-400'}`}>
+          {path ? <CheckCircle size={16} /> : <FileText size={16} />}
+        </div>
+        <div>
+          <span className="font-bold text-sm block">{label}</span>
+          <span className="text-[10px] font-medium uppercase tracking-tight">{path ? '✓ Uploaded' : 'Pending'}</span>
+        </div>
+      </div>
+      
+      <div className="flex items-center gap-2">
+        {path && (
+          <a href={resolveDocUrl(path)} target="_blank" rel="noopener noreferrer" className="p-2 bg-white border border-emerald-200 text-emerald-600 rounded-lg hover:bg-emerald-500 hover:text-white transition-all shadow-sm">
+             <Download size={14} />
+          </a>
+        )}
+        <label htmlFor={id} className={`cursor-pointer flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${isUploading ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white border border-slate-200 text-slate-600 hover:border-blue-500 hover:text-blue-600 shadow-sm'}`}>
+          {isUploading ? (
+            <>
+              <div className="w-3 h-3 border-2 border-slate-300 border-t-slate-500 rounded-full animate-spin" />
+              <span>Updating...</span>
+            </>
+          ) : (
+            <>
+              <span>{path ? 'Update' : 'Upload'}</span>
+            </>
+          )}
+          <input 
+            type="file" 
+            id={id} 
+            className="hidden" 
+            accept=".jpg,.jpeg,.pdf"
+            onChange={(e) => onUpload(e.target.files[0])}
+            disabled={isUploading}
+          />
+        </label>
+      </div>
+    </div>
+  );
+};
 
 export default MyApp;
