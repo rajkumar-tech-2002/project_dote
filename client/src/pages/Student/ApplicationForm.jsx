@@ -1835,42 +1835,10 @@ const PersonalDetails = ({ data, errors, onChange, master, disabled, application
         <FormField label="District (Required)" required={true} error={errors.civicNative} disabled={disabled} layout="horizontal">
           <select name="civicNative" value={data.civicNative} onChange={onChange} disabled={disabled}>
             <option value="">Select District</option>
-            <option value="Ariyalur">Ariyalur</option>
-            <option value="Chengalpattu">Chengalpattu</option>
-            <option value="Chennai">Chennai</option>
-            <option value="Coimbatore">Coimbatore</option>
-            <option value="Cuddalore">Cuddalore</option>
-            <option value="Dharmapuri">Dharmapuri</option>
-            <option value="Dindigul">Dindigul</option>
-            <option value="Erode">Erode</option>
-            <option value="Kallakurichi">Kallakurichi</option>
-            <option value="Kanchipuram">Kanchipuram</option>
-            <option value="Kanyakumari">Kanyakumari</option>
-            <option value="Karur">Karur</option>
-            <option value="Krishnagiri">Krishnagiri</option>
-            <option value="Madurai">Madurai</option>
-            <option value="Mayiladuthurai">Mayiladuthurai</option>
-            <option value="Nagapattinam">Nagapattinam</option>
-            <option value="Namakkal">Namakkal</option>
-            <option value="Nilgiris">Nilgiris</option>
-            <option value="Perambalur">Perambalur</option>
-            <option value="Pudukkottai">Pudukkottai</option>
-            <option value="Ramanathapuram">Ramanathapuram</option>
-            <option value="Ranipet">Ranipet</option>
-            <option value="Salem">Salem</option>
-            <option value="Sivaganga">Sivaganga</option>
-            <option value="Tenkasi">Tenkasi</option>
-            <option value="Thanjavur">Thanjavur</option>
-            <option value="Theni">Theni</option>
-            <option value="Thiruvallur">Thiruvallur</option>
-            <option value="Thiruvannamalai">Thiruvannamalai</option>
-            <option value="Thiruvarur">Thiruvarur</option>
-            <option value="Thoothukudi">Thoothukudi</option>
-            <option value="Tirupathur">Tirupathur</option>
-            <option value="Tiruppur">Tiruppur</option>
-            <option value="Tiruchirappalli">Tiruchirappalli</option>
-            <option value="Vellore">Vellore</option>
-            <option value="Villupuram">Villupuram</option>
+            {master?.districts?.map(d => {
+              const name = d.district_name || d.name;
+              return <option key={d.id || name} value={name}>{name}</option>;
+            })}
           </select>
         </FormField>
       </div>
