@@ -3,6 +3,7 @@ import MainLayout from '../../components/layout/MainLayout';
 import ApplicationReport from '../../components/ApplicationReport';
 import { FileText, CheckCircle, Download, Clock, MapPin, Phone, Mail, User } from 'lucide-react';
 import axios from 'axios';
+import { toast } from 'react-toastify';
 import { downloadOfficialPDF } from '../../utils/pdfDownload';
 
 const formatDate = (dateStr) => {
@@ -91,12 +92,12 @@ const MyApp = () => {
     // Simple validation
     const allowed = ['image/jpeg', 'image/jpg', 'application/pdf'];
     if (!allowed.includes(file.type)) {
-      setError('Invalid file type. Only JPG and PDF are allowed.');
+      toast.error('Invalid file type. Only JPG and PDF are allowed.');
       return;
     }
     
     if (file.size < 145000) {
-      setError('File too small. Minimum 150 KB required.');
+      toast.error('File too small. Minimum 150 KB required.');
       return;
     }
 
@@ -114,14 +115,14 @@ const MyApp = () => {
       });
 
       if (res.data.success) {
-        setSuccess(`${docType.toUpperCase()} updated successfully!`);
+        toast.success(`${docType.toUpperCase()} updated successfully!`);
         // Refresh data
         const refreshRes = await axios.get('/api/student/me', { withCredentials: true });
         if (refreshRes.data.success) setData(refreshRes.data);
       }
     } catch (err) {
       console.error(err);
-      setError(err.response?.data?.message || 'Failed to upload document.');
+      toast.error(err.response?.data?.message || 'Failed to upload document.');
     } finally {
       setUploading(null);
     }
@@ -144,21 +145,24 @@ const MyApp = () => {
           </div>
         </div>
 
-        {error && (
-          <div className="bg-red-50 border border-red-100 text-red-600 px-6 py-4 rounded-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
-            <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-            <span className="font-semibold text-sm">{error}</span>
-            <button onClick={() => setError(null)} className="ml-auto text-red-400 hover:text-red-600 transition-colors">✕</button>
+        <div className="bg-red-50 border border-red-100 p-4 sm:p-6 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-red-100 text-red-600 rounded-xl">
+              <Clock size={20} />
+            </div>
+            <div>
+              <p className="text-red-600 font-bold text-sm sm:text-base">Application photo and documents are available for re-upload or edit</p>
+              <p className="text-red-400 text-xs sm:text-sm font-medium">You can update your submitted documents if needed.</p>
+            </div>
           </div>
-        )}
-
-        {success && (
-          <div className="bg-emerald-50 border border-emerald-100 text-emerald-600 px-6 py-4 rounded-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="font-semibold text-sm">{success}</span>
-            <button onClick={() => setSuccess(null)} className="ml-auto text-emerald-400 hover:text-emerald-600 transition-colors">✕</button>
-          </div>
-        )}
+          <button 
+            onClick={() => document.getElementById('documents-section')?.scrollIntoView({ behavior: 'smooth' })}
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-white border border-red-200 text-red-600 rounded-xl font-bold hover:bg-red-50 transition-all shadow-sm"
+          >
+            Go to Documents Section
+            <Download size={16} className="rotate-180" />
+          </button>
+        </div>
 
         <div className="bg-linear-to-r from-blue-600 to-indigo-600 rounded-3xl p-1 text-white shadow-xl">
           <div className="bg-[#1e1e1e]/20 backdrop-blur-sm rounded-[22px] p-4 sm:p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 md:gap-8">
@@ -228,23 +232,6 @@ const MyApp = () => {
               </Section>
             )}
 
-            {s.college_choices && (
-              <Section title="College Preferences" icon={<FileText size={20} />}>
-                <div className="space-y-2">
-                  {(JSON.parse(s.college_choices) || []).filter(Boolean).map((code, i) => {
-                    const col = colleges.find(c => String(c.ins_code) === String(code));
-                    return (
-                      <div key={i} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl">
-                        <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">{i + 1}</span>
-                        <span className="font-semibold text-slate-700">
-                          {code} - {col?.ins_name || 'N/A'}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Section>
-            )}
           </div>
 
           <div className="space-y-8">
@@ -265,18 +252,38 @@ const MyApp = () => {
               </div>
             </Section>
 
-            <Section title="Documents" icon={<FileText size={20} />}>
-              <div className="space-y-3">
-                <DocStatus label="Photo" path={s.photo} onUpload={(file) => handleFileUpdate('photo', file)} isUploading={uploading === 'photo'} />
-                <DocStatus label="Transfer Cert" path={s.transfer_certificate} onUpload={(file) => handleFileUpdate('tc', file)} isUploading={uploading === 'tc'} />
-                <DocStatus label="Marksheet" path={s.marksheet_certificate} onUpload={(file) => handleFileUpdate('marksheet', file)} isUploading={uploading === 'marksheet'} />
-                <DocStatus label="Community Cert" path={s.community_certificate} onUpload={(file) => handleFileUpdate('community', file)} isUploading={uploading === 'community'} />
-                {(s.experience_certificate || s.experinece_certificate || (m && m.iti === 'Yes')) && (
-                  <DocStatus label="Experience Cert" path={s.experience_certificate || s.experinece_certificate} onUpload={(file) => handleFileUpdate('experience', file)} isUploading={uploading === 'experience'} />
-                )}
-              </div>
-            </Section>
+            {s.college_choices && (
+              <Section title="College Preferences" icon={<FileText size={20} />}>
+                <div className="space-y-2">
+                  {(JSON.parse(s.college_choices) || []).filter(Boolean).map((code, i) => {
+                    const col = colleges.find(c => String(c.ins_code) === String(code));
+                    return (
+                      <div key={i} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl">
+                        <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">{i + 1}</span>
+                        <span className="font-semibold text-slate-700">
+                          {code} - {col?.ins_name || 'N/A'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Section>
+            )}
           </div>
+        </div>
+        
+        <div id="documents-section">
+          <Section title="Documents" icon={<FileText size={20} />}>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <DocStatus label="Photo" path={s.photo} onUpload={(file) => handleFileUpdate('photo', file)} isUploading={uploading === 'photo'} />
+              <DocStatus label="Transfer Cert" path={s.transfer_certificate} onUpload={(file) => handleFileUpdate('tc', file)} isUploading={uploading === 'tc'} />
+              <DocStatus label="Marksheet" path={s.marksheet_certificate} onUpload={(file) => handleFileUpdate('marksheet', file)} isUploading={uploading === 'marksheet'} />
+              <DocStatus label="Community Cert" path={s.community_certificate} onUpload={(file) => handleFileUpdate('community', file)} isUploading={uploading === 'community'} />
+              {(s.experience_certificate || s.experinece_certificate || (m && m.iti === 'Yes')) && (
+                <DocStatus label="Experience Cert" path={s.experience_certificate || s.experinece_certificate} onUpload={(file) => handleFileUpdate('experience', file)} isUploading={uploading === 'experience'} />
+              )}
+            </div>
+          </Section>
         </div>
       </div>
     </MainLayout>
@@ -308,38 +315,61 @@ const Badge = ({ label, active }) => (
 );
 
 const DocStatus = ({ label, path, onUpload, isUploading }) => {
-  // Use a unique ID for each document type's file input
   const id = `upload-${label.replace(/\s+/g, '-').toLowerCase()}`;
+  const isImage = path && (path.toLowerCase().endsWith('.jpg') || path.toLowerCase().endsWith('.jpeg') || path.toLowerCase().endsWith('.png'));
 
   return (
-    <div className={`group flex items-center justify-between px-4 py-3 rounded-2xl border transition-all duration-300 ${path ? 'bg-emerald-50/50 border-emerald-100 text-emerald-700' : 'bg-slate-50 border-slate-100 text-slate-400'}`}>
-      <div className="flex items-center gap-3">
-        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${path ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-400'}`}>
-          {path ? <CheckCircle size={16} /> : <FileText size={16} />}
-        </div>
-        <div>
-          <span className="font-bold text-sm block">{label}</span>
-          <span className="text-[10px] font-medium uppercase tracking-tight">{path ? '✓ Uploaded' : 'Pending'}</span>
-        </div>
-      </div>
-      
-      <div className="flex items-center gap-2">
-        {path && (
-          <a href={resolveDocUrl(path)} target="_blank" rel="noopener noreferrer" className="p-2 bg-white border border-emerald-200 text-emerald-600 rounded-lg hover:bg-emerald-500 hover:text-white transition-all shadow-sm">
-             <Download size={14} />
-          </a>
-        )}
-        <label htmlFor={id} className={`cursor-pointer flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${isUploading ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-white border border-slate-200 text-slate-600 hover:border-blue-500 hover:text-blue-600 shadow-sm'}`}>
-          {isUploading ? (
-            <>
-              <div className="w-3 h-3 border-2 border-slate-300 border-t-slate-500 rounded-full animate-spin" />
-              <span>Updating...</span>
-            </>
+    <div className={`group flex flex-col h-full rounded-3xl border transition-all duration-300 overflow-hidden ${path ? 'bg-white border-emerald-100 shadow-sm' : 'bg-slate-50 border-slate-100 border-dashed'}`}>
+      {/* Preview Area */}
+      <div className="relative aspect-[4/3] bg-slate-100 flex items-center justify-center overflow-hidden">
+        {path ? (
+          isImage ? (
+            <img src={resolveDocUrl(path)} alt={label} className="w-full h-full object-cover" />
           ) : (
-            <>
-              <span>{path ? 'Update' : 'Upload'}</span>
-            </>
-          )}
+            <div className="flex flex-col items-center gap-2 text-slate-400">
+              <FileText size={48} />
+              <span className="text-[10px] font-bold uppercase tracking-widest">PDF Document</span>
+            </div>
+          )
+        ) : (
+          <div className="flex flex-col items-center gap-2 text-slate-300">
+            <FileText size={48} className="opacity-20" />
+            <span className="text-[10px] font-bold uppercase tracking-widest italic">No Upload</span>
+          </div>
+        )}
+        
+        {path && (
+          <div className="absolute top-3 right-3 flex gap-2">
+            <a href={resolveDocUrl(path)} target="_blank" rel="noopener noreferrer" className="p-2 bg-white/90 backdrop-blur-sm text-slate-700 rounded-xl hover:bg-white transition-all shadow-md">
+              <Download size={16} />
+            </a>
+          </div>
+        )}
+        
+        {isUploading && (
+          <div className="absolute inset-0 bg-white/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
+            <div className="w-8 h-8 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin" />
+            <span className="text-xs font-bold text-blue-600">Uploading...</span>
+          </div>
+        )}
+      </div>
+
+      {/* Info & Action Area */}
+      <div className="p-5 flex flex-col gap-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h4 className="font-bold text-slate-900 text-sm">{label}</h4>
+            <div className="flex items-center gap-1.5 mt-1">
+              <div className={`w-1.5 h-1.5 rounded-full ${path ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+              <span className={`text-[10px] font-bold uppercase tracking-tight ${path ? 'text-emerald-600' : 'text-slate-400'}`}>
+                {path ? 'Successfully Uploaded' : 'Action Required'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <label htmlFor={id} className={`cursor-pointer w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all ${isUploading ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-blue-50 text-blue-700 hover:bg-blue-600 hover:text-white shadow-sm'}`}>
+          {path ? 'Update Document' : 'Upload Document'}
           <input 
             type="file" 
             id={id} 
