@@ -22,7 +22,9 @@ const {
   getUnifiedReport, 
   exportApplicationReport,
   getConsolidatedPolytechnicReport,
-  getConsolidatedCollegeWiseReport
+  getConsolidatedCollegeWiseReport,
+  getDetailedCollegeReport,
+  exportDetailedCollegeReport
 } = require('../controllers/adminReports.controller');
 const { protect, authorize } = require('../middleware/auth.middleware');
 const multer = require('multer');
@@ -86,5 +88,9 @@ router.get('/reports/consolidated-college-wise', getConsolidatedCollegeWiseRepor
 
 // Payments: manual reconcile endpoint
 router.post('/payments/reconcile', reconcilePayments);
+
+// Detailed College Report (Student-wise list)
+router.get('/college-report', protect, authorize('admin'), getDetailedCollegeReport);
+router.get('/college-report/export', protect, authorize('admin'), exportDetailedCollegeReport);
 
 module.exports = router;

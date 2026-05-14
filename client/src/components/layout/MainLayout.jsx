@@ -143,6 +143,7 @@ const MainLayout = ({ children, role = 'guest' }) => {
                         { to: "/admin/reports", label: "Overall Reports" },
                         { to: "/admin/reports/polytechnic", label: "Consolidated Polytechnic Report" },
                         { to: "/admin/reports/college-wise", label: "Consolidated Registration College Wise" },
+                        { to: "/admin/college-report", label: "College Report" },
                       ]}
                     />
                   </>
@@ -157,6 +158,7 @@ const MainLayout = ({ children, role = 'guest' }) => {
                   <>
                     <SidebarItem to="/college/applications" icon={<ClipboardList size={18} />} label="Applications" />
                     <SidebarItem to="/college/reports" icon={<BarChart3 size={18} />} label="Reports" />
+                    <SidebarItem to="/college/college-report" icon={<FileSpreadsheet size={18} />} label="College Report" />
                   </>
                 )}
               </div>
@@ -210,9 +212,8 @@ const SidebarItem = ({ to, icon, label }) => {
 
 const CollapsibleSidebarItem = ({ icon, label, subItems, basePath }) => {
   const location = useLocation();
-  const [isOpen, setIsOpen] = useState(location.pathname.startsWith(basePath));
-  
   const isAnySubActive = subItems.some(item => location.pathname === item.to);
+  const [isOpen, setIsOpen] = useState(location.pathname.startsWith(basePath) || isAnySubActive);
 
   return (
     <div className="space-y-1">

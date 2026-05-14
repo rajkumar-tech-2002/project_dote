@@ -5,6 +5,8 @@ const {
   buildReportXlsxBuffer,
   fetchConsolidatedPolytechnicReport,
   fetchConsolidatedCollegeWiseReport,
+  fetchDetailedCollegeReport,
+  buildDetailedCollegeReportXlsx,
   TYPE_LABELS,
   REPORT_TYPES_ADMIN,
 } = require('../services/reports.service');
@@ -88,11 +90,37 @@ const getConsolidatedCollegeWiseReport = async (req, res) => {
   }
 };
 
+const getDetailedCollegeReport = async (req, res) => {
+  try {
+    const data = await fetchDetailedCollegeReport(req.query, null);
+    res.json({ success: true, ...data });
+  } catch (err) {
+    console.error('Detailed college report error:', err);
+    res.status(500).json({ message: err.message || 'Failed to fetch report' });
+  }
+};
+
+const exportDetailedCollegeReport = async (req, res) => {
+  try {
+    const { rows } = await fetchDetailedCollegeReport({ ...req.query, limit: 10000, page: 1 }, null);
+    const { buffer, filename } = buildDetailedCollegeReportXlsx(rows, null);
+
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(buffer);
+  } catch (err) {
+    console.error('Detailed college report export error:', err);
+    res.status(500).json({ message: err.message || 'Failed to export report' });
+  }
+};
+
 module.exports = {
   getApplicationReports,
   getUnifiedReport,
   exportApplicationReport,
   getConsolidatedPolytechnicReport,
   getConsolidatedCollegeWiseReport,
+  getDetailedCollegeReport,
+  exportDetailedCollegeReport,
   REPORT_TYPES: REPORT_TYPES_ADMIN,
 };

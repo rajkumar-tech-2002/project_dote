@@ -585,3 +585,176 @@ exports.fetchConsolidatedCollegeWiseReport = async (filters) => {
   }));
 };
 
+/** 7. Detailed College Report (Student-wise list) */
+exports.fetchDetailedCollegeReport = async (params, insCodeFilter = null) => {
+  const { 
+    page = 1, 
+    limit = 10, 
+    search, 
+    sortBy = 'application_date', 
+    sortOrder = 'DESC',
+    appStatus,
+    dateFrom,
+    dateTo
+  } = params;
+
+  let whereParts = ['1=1'];
+  let sqlParams = [];
+
+  // Filter by College (JSON contains)
+  if (insCodeFilter) {
+    whereParts.push('JSON_CONTAINS(college_choices, JSON_QUOTE(?))');
+    sqlParams.push(String(insCodeFilter).trim());
+  }
+
+  // Generic Filters
+  if (appStatus && appStatus !== 'All') { 
+    if (appStatus === 'Draft') {
+      whereParts.push("(application_status IS NULL OR TRIM(application_status) = '')");
+    } else {
+      whereParts.push('application_status = ?'); 
+      sqlParams.push(appStatus); 
+    }
+  }
+  
+  if (dateFrom) { whereParts.push('application_date >= ?'); sqlParams.push(dateFrom); }
+  if (dateTo) { whereParts.push('application_date <= ?'); sqlParams.push(dateTo); }
+
+  // Global Search
+  if (search) {
+    whereParts.push(`(
+      application_number LIKE ? OR 
+      name LIKE ? OR 
+      mobile_number LIKE ? OR 
+      emis_number LIKE ? OR 
+      community LIKE ? OR 
+      district LIKE ?
+    )`);
+    const s = `%${search}%`;
+    sqlParams.push(s, s, s, s, s, s);
+  }
+
+  const whereClause = whereParts.join(' AND ');
+  const offset = (Number(page) - 1) * Number(limit);
+
+  // Sorting whitelist
+  const validSortCols = [
+    'application_number', 'name', 'gender', 'dob', 'mobile_number', 
+    'emis_number', 'community', 'district', 'application_date', 'application_status'
+  ];
+  const finalSortBy = validSortCols.includes(sortBy) ? sortBy : 'application_date';
+  const finalSortOrder = sortOrder.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+
+  const selectCols = [
+    'application_number', 'name', 'gender', 'dob', 'mobile_number', 'alternate_mobile_number', 
+    'emis_number', 'aadhar_number', 'community', 'district', 'ex_servicemen', 'eminent_sports', 'differently_abled',
+    'sslc_subject1', 'sslc_subject1_obtained_mark', 'sslc_subject2', 'sslc_subject2_obtained_mark', 'sslc_subject3', 'sslc_subject3_obtained_mark', 'sslc_subject4', 'sslc_subject4_obtained_mark', 'sslc_subject5', 'sslc_subject5_obtained_mark', 'sslc_total_marks',
+    'iti_subject1', 'iti_subject1_obtained_mark', 'iti_subject2', 'iti_subject2_obtained_mark', 'iti_subject3', 'iti_subject3_obtained_mark', 'iti_subject4', 'iti_subject4_obtained_mark', 'iti_subject5', 'iti_subject5_obtained_mark', 'iti_total_marks',
+    'hsc_subject1', 'hsc_subject1_obtained_mark', 'hsc_subject2', 'hsc_subject2_obtained_mark', 'hsc_subject3', 'hsc_subject3_obtained_mark', 'hsc_subject4', 'hsc_subject4_obtained_mark', 'hsc_subject5', 'hsc_subject5_obtained_mark', 'hsc_subject6', 'hsc_subject6_obtained_mark', 'hsc_total_marks',
+    'application_date', "COALESCE(NULLIF(TRIM(application_status), ''), 'Draft') AS application_status"
+  ];
+
+  const query = `
+    SELECT ${selectCols.join(', ')}
+    FROM college_report
+    WHERE ${whereClause}
+    ORDER BY ${finalSortBy} ${finalSortOrder}
+    LIMIT ? OFFSET ?
+  `;
+
+  const [rows] = await db.query(query, [...sqlParams, Number(limit), offset]);
+  const [countRes] = await db.query(`SELECT COUNT(*) as total FROM college_report WHERE ${whereClause}`, sqlParams);
+
+  return {
+    rows: rows.map(r => ({
+      ...r,
+      dob: formatDateLabel(r.dob),
+      application_date: formatDateLabel(r.application_date),
+      // NA logic for qualifications
+      hasSSLC: !!(r.sslc_subject1 || r.sslc_subject2 || r.sslc_total_marks),
+      hasITI: !!(r.iti_subject1 || r.iti_subject2 || r.iti_total_marks),
+      hasHSC: !!(r.hsc_subject1 || r.hsc_subject2 || r.hsc_total_marks)
+    })),
+    total: countRes[0].total
+  };
+};
+
+/** 8. Build Detailed College Report XLSX Buffer */
+exports.buildDetailedCollegeReportXlsx = (rows, insCode = null) => {
+  const heading = [['college wise report - total application']];
+  const timestamp = [[`Exported Date & Time: ${new Date().toLocaleString('en-IN')}`]];
+  const spacer = [[]];
+
+  const headers = [
+    'S.No', 'Application Number', 'Name', 'Gender', 'DOB', 'Mobile Number', 'Alternate Mobile Number', 
+    'EMIS Number', 'Aadhar Number', 'Community', 'District', 'Ex Servicemen', 'Eminent Sports', 'Differently Abled', 
+    'SSLC Subjects & Marks', 'SSLC Total', 'ITI Subjects & Marks', 'ITI Total', 'HSC Subjects & Marks', 
+    'HSC Total', 'Application Date', 'Application Status'
+  ];
+
+  const dataRows = rows.map((r, idx) => {
+    const formatMarks = (prefix, count, has) => {
+      if (!has) return 'NA';
+      let lines = [];
+      for (let i = 1; i <= count; i++) {
+        const sub = r[`${prefix}_subject${i}`];
+        const mark = r[`${prefix}_subject${i}_obtained_mark`];
+        if (sub && mark !== null && mark !== undefined) {
+          lines.push(`${sub} - ${mark}`);
+        }
+      }
+      return lines.length > 0 ? lines.join(', ') : 'NA';
+    };
+
+    return [
+      idx + 1,
+      r.application_number || 'NA',
+      r.name || 'NA',
+      r.gender || 'NA',
+      r.dob || 'NA',
+      r.mobile_number || 'NA',
+      r.alternate_mobile_number || 'NA',
+      r.emis_number || 'NA',
+      r.aadhar_number || 'NA',
+      r.community || 'NA',
+      r.district || 'NA',
+      r.ex_servicemen || 'NA',
+      r.eminent_sports || 'NA',
+      r.differently_abled || 'NA',
+      formatMarks('sslc', 5, r.hasSSLC),
+      r.hasSSLC ? (r.sslc_total_marks || '0') : 'NA',
+      formatMarks('iti', 5, r.hasITI),
+      r.hasITI ? (r.iti_total_marks || '0') : 'NA',
+      formatMarks('hsc', 6, r.hasHSC),
+      r.hasHSC ? (r.hsc_total_marks || '0') : 'NA',
+      r.application_date || 'NA',
+      r.application_status || 'NA'
+    ];
+  });
+
+  const wsData = [...heading, ...timestamp, ...spacer, headers, ...dataRows];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+  // Set column widths
+  ws['!cols'] = [
+    { wch: 6 }, { wch: 20 }, { wch: 25 }, { wch: 10 }, { wch: 12 }, { wch: 15 }, { wch: 15 }, 
+    { wch: 20 }, { wch: 20 }, { wch: 12 }, { wch: 15 }, { wch: 12 }, { wch: 12 }, { wch: 15 }, 
+    { wch: 50 }, { wch: 10 }, { wch: 50 }, { wch: 10 }, { wch: 50 }, { wch: 10 }, { wch: 15 }, { wch: 15 }
+  ];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'College Report');
+
+  const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  
+  // Format filename date as DD-MM-YYYY
+  const now = new Date();
+  const dateStr = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
+  
+  const filename = insCode 
+    ? `college_${insCode}_report_${dateStr}.xlsx` 
+    : `college_report_${dateStr}.xlsx`;
+
+  return { buffer: buf, filename };
+};
+

@@ -22,6 +22,8 @@ import StudentPayment from '../pages/Student/StudentPayment';
 import PaymentStatus from '../pages/Student/PaymentStatus';
 import MyApp from '../pages/Student/MyApp';
 import QuickLinks from '../pages/Common/QuickLinks';
+import AdminCollegeReport from '../pages/Admin/Reports/CollegeReport';
+import CollegePanelCollegeReport from '../pages/College/CollegeReport';
 
 const AppRoutes = () => {
   return (
@@ -44,6 +46,7 @@ const AppRoutes = () => {
         <Route path="/admin/reports/preview" element={<CommonReportPreview role="admin" />} />
         <Route path="/admin/reports/polytechnic" element={<ConsolidatedPolytechnicReport />} />
         <Route path="/admin/reports/college-wise" element={<ConsolidatedCollegeWiseReport />} />
+        <Route path="/admin/college-report" element={<AdminCollegeReport />} />
       </Route>
 
       {/* College Routes */}
@@ -53,6 +56,7 @@ const AppRoutes = () => {
         <Route path="/college/applications/:id" element={<ApplicationDetail />} />
         <Route path="/college/reports" element={<CommonReports role="college" />} />
         <Route path="/college/reports/preview" element={<CommonReportPreview role="college" />} />
+        <Route path="/college/college-report" element={<CollegePanelCollegeReport />} />
       </Route>
 
       {/* Student Routes */}
