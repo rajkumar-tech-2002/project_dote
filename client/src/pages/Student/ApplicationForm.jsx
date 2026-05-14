@@ -422,7 +422,10 @@ const ApplicationForm = () => {
     markTabs.forEach((tab) => {
       const type = tab.toLowerCase();
       // Only set 'Yes' for the actually selected qualifying examination
-      payload[type] = (data.qualifyingType.toLowerCase() === type) ? 'Yes' : 'No';
+      const isActive = (data.qualifyingType || '').toLowerCase() === type;
+      payload[type] = isActive ? 'Yes' : null;
+
+      if (!isActive) return;
 
       const typeKey = tab;
       const typeData = marksData[typeKey] || { subjects: [] };

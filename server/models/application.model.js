@@ -8,9 +8,30 @@ const Application = {
 
   upsertMarks: async (studentId, data) => {
     const validQualifiers = ['sslc', 'hsc', 'iti'];
+    const activeQualifier = validQualifiers.find(q => data[q] === 'Yes');
+
+    let processedData = { ...data };
+
+    if (activeQualifier) {
+      // Dynamically identify all columns to nullify inactive education data
+      const [columns] = await db.query('SHOW COLUMNS FROM mark_details');
+      const columnNames = columns.map(c => c.Field);
+
+      validQualifiers.forEach(q => {
+        if (q !== activeQualifier) {
+          processedData[q] = null;
+          // Nullify all fields starting with this inactive prefix (e.g. 'hsc_')
+          columnNames.forEach(col => {
+            if (col.startsWith(`${q}_`)) {
+              processedData[col] = null;
+            }
+          });
+        }
+      });
+    }
 
     // Strict filter: Key must be a flag (e.g., 'hsc') or start with a prefix (e.g., 'hsc_')
-    const entries = Object.entries(data).filter(([key]) => {
+    const entries = Object.entries(processedData).filter(([key]) => {
       const lowerKey = key.toLowerCase();
       const isFlag = validQualifiers.includes(lowerKey);
       const hasPrefix = validQualifiers.some(q => lowerKey.startsWith(`${q}_`));
