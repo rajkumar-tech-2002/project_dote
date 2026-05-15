@@ -14,6 +14,8 @@ const PaymentStatus = () => {
   const initialAppNo = query.get('appNo');
   const initialTrackingId = query.get('trackingId');
   const orderId = query.get('orderId');
+  const isAddon = query.get('addon') === 'true';
+  const addonCount = query.get('count') || '0';
 
   // Local state
   const [status, setStatus] = useState(initialStatus);
@@ -21,6 +23,7 @@ const PaymentStatus = () => {
   const [trackingId, setTrackingId] = useState(initialTrackingId);
   const [isChecking, setIsChecking] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [countdown, setCountdown] = useState(5);
 
   const isSuccess = status === 'Success' || status === 'Successful';
   const isAwaited = status === 'Awaited' || status === 'Pending';
@@ -57,6 +60,24 @@ const PaymentStatus = () => {
     }
   };
 
+  // Auto-redirect on success
+  useEffect(() => {
+    let timer;
+    if (isSuccess) {
+      timer = setInterval(() => {
+        setCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            navigate('/student/apply', { replace: true, state: null });
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(timer);
+  }, [isSuccess, navigate]);
+
   return (
     <MainLayout role="student">
       <div className="max-w-2xl mx-auto px-4 py-16">
@@ -73,8 +94,15 @@ const PaymentStatus = () => {
               {isSuccess ? 'Payment Successful' : isAwaited ? 'Payment Status Awaited' : 'Payment Failed / Aborted'}
             </h1>
             <p className="text-opacity-80">
-              {isSuccess ? 'Your application has been submitted successfully.' : isAwaited ? 'We are waiting for confirmation from your bank. Our system will continuously check and update this automatically.' : 'There was an issue processing your payment.'}
+              {isSuccess 
+                ? (isAddon ? `Your ${addonCount} new college choices have been added successfully.` : 'Your application has been submitted successfully.') 
+                : isAwaited ? 'We are waiting for confirmation from your bank. Our system will continuously check and update this automatically.' : 'There was an issue processing your payment.'}
             </p>
+            {isSuccess && (
+              <p className="mt-4 text-[10px] font-black uppercase tracking-widest bg-white/20 px-4 py-2 rounded-full">
+                Redirecting to home in {countdown}s...
+              </p>
+            )}
           </div>
 
           <div className="p-4 sm:p-8 space-y-6">
@@ -101,10 +129,10 @@ const PaymentStatus = () => {
             <div className="flex gap-4 justify-center mt-8">
               {isSuccess ? (
                 <button
-                  onClick={() => navigate('/student/my-application', { replace: true })}
+                  onClick={() => navigate('/student/apply', { replace: true, state: null })}
                   className="bg-[#0a4d68] text-white px-6 py-3 rounded-xl font-bold uppercase tracking-wider text-sm flex items-center gap-2 hover:bg-[#063251] transition-colors"
                 >
-                  View Application <ArrowRight size={18} />
+                  {isAddon ? 'Return to Home' : 'Return to Home'} <ArrowRight size={18} />
                 </button>
               ) : (
                 <div className="flex flex-col sm:flex-row gap-4">

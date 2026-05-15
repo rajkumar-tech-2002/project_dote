@@ -46,7 +46,7 @@ const findStudentByLoginIdentifier = async (identifier) => {
 
 const STUDENT_ADMISSION_TYPES = [
   'First Year',
-  'First Year (Renewable Energy (or) Digital Manufacturing Technology)',
+  'First Year (Special)',
   'Lateral Entry',
   'Part Time'
 ];
@@ -58,13 +58,13 @@ const normalizeAdmissionType = (value) => {
   }
   if (raw === 'first_year') return 'First Year';
   if (raw === 'part_time') return 'Part Time';
-  if (raw.includes('Renewable Energy')) return 'First Year (Renewable Energy (or) Digital Manufacturing Technology)';
+  if (raw.includes('Renewable Energy') || raw.includes('Special')) return 'First Year (Special)';
   return raw;
 };
 
 const register = async (req, res) => {
   try {
-    const { name, email, password, mobile, role, admissionType } = req.body;
+    const { name, email, password, mobile, role, admissionType, aadhar } = req.body;
 
     if (!name || !password || !role) {
       return res.status(400).json({ message: 'Please provide all fields' });
@@ -103,33 +103,35 @@ const register = async (req, res) => {
         return res.status(400).json({ message: 'Please select a valid admission category' });
       }
 
-      if (emailTrim) {
-        const [[byEmail]] = await db.query(
-          'SELECT id FROM student_master WHERE email IS NOT NULL AND LOWER(TRIM(email)) = LOWER(?)',
-          [emailTrim]
-        );
-        if (byEmail) {
-          return res.status(409).json({ message: 'Student already registered with this email' });
-        }
-      }
+      // 1. Check Uniqueness (Mobile, Email, Aadhaar+Category)
+      const uniqueness = await Student.checkUniqueness({
+        mobile: mobileNorm,
+        email: emailTrim,
+        aadhar: aadhar,
+        admissionType: admissionTrim
+      });
 
-      if (mobileNorm && mobileNorm.length >= 10) {
-        const existingMobile = await findStudentByLoginIdentifier(mobileNorm);
-        if (existingMobile) {
-          return res.status(409).json({ message: 'Student already registered with this mobile number' });
-        }
+      if (uniqueness.mobileExists) {
+        return res.status(409).json({ message: 'This mobile number is already used in another application. Please use a different mobile number.' });
+      }
+      if (uniqueness.emailExists) {
+        return res.status(409).json({ message: 'This email ID is already used in another application. Please use a different email ID.' });
+      }
+      if (uniqueness.categoryExists) {
+        return res.status(409).json({ message: 'You have already applied for this admission category.' });
       }
 
       const emailInsert = emailTrim ? emailTrim.toLowerCase() : null;
       const mobileInsert = mobileNorm && mobileNorm.length >= 10 ? mobileNorm : null;
 
-      // Create new student
+      // Create new student profile (Single record approach)
       const [result] = await db.query(
-        'INSERT INTO student_master (student_name, email, mobile, password, role, admission_type) VALUES (?, ?, ?, ?, ?, ?)',
-        [name, emailInsert, mobileInsert, hashedPassword, 'student', admissionTrim]
+        'INSERT INTO student_master (student_name, email, mobile, password, role, aadhar, admission_type) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [name, emailInsert, mobileInsert, hashedPassword, 'student', aadhar || null, admissionTrim]
       );
 
       const studentId = result.insertId;
+
       const token = jwt.sign(
         { id: studentId, role: 'student', name },
         process.env.JWT_SECRET,
@@ -197,7 +199,7 @@ const login = async (req, res) => {
       authUser = college;
       displayName = college.ins_name || college.ins_code;
 
-    // ─── ADMIN ──────────────────────────────────────────────────────────────
+      // ─── ADMIN ──────────────────────────────────────────────────────────────
     } else if (role === 'admin') {
       const [[userRecord]] = await db.query(
         'SELECT * FROM user_master WHERE user_id = ?',
@@ -227,7 +229,7 @@ const login = async (req, res) => {
       authUser = userRecord;
       displayName = toStr(userRecord.user_name) || identifier;
 
-    // ─── STUDENT ────────────────────────────────────────────────────────────
+      // ─── STUDENT ────────────────────────────────────────────────────────────
     } else if (role === 'student') {
       const student = await findStudentByLoginIdentifier(identifier);
 
@@ -497,9 +499,9 @@ const verifyOTP = async (req, res) => {
       // Increment attempt count
       await db.query('UPDATE password_reset_otp SET attempts = attempts + 1 WHERE id = ?', [record.id]);
       const remaining = 2 - record.attempts;
-      return res.status(400).json({ 
-        success: false, 
-        message: `Invalid OTP. ${remaining > 0 ? remaining + ' attempts remaining.' : 'Last attempt!'}` 
+      return res.status(400).json({
+        success: false,
+        message: `Invalid OTP. ${remaining > 0 ? remaining + ' attempts remaining.' : 'Last attempt!'}`
       });
     }
 
@@ -558,7 +560,7 @@ const resetPasswordOTP = async (req, res) => {
 
     // Security Rule 8: Mark OTP as used to prevent replay attacks
     await db.query('UPDATE password_reset_otp SET is_used = TRUE WHERE id = ?', [record.id]);
-    
+
     // Cleanup other records for this mobile to keep DB healthy
     await db.query('DELETE FROM password_reset_otp WHERE mobile = ? AND (is_used = TRUE OR expiry_time < NOW())', [mobileNorm]);
 
@@ -566,6 +568,64 @@ const resetPasswordOTP = async (req, res) => {
   } catch (err) {
     console.error('[resetPasswordOTP]', err);
     res.status(500).json({ success: false, message: 'Server error during password reset' });
+  }
+};
+
+/**
+ * Fetch admission types already applied for by this Aadhaar for auto-disable in registration
+ * In single-table mode, we just check the student_master record.
+ */
+const getStudentByAadhaar = async (req, res) => {
+  try {
+    const { aadhar } = req.params;
+    if (!aadhar || aadhar.length !== 12) {
+      return res.status(400).json({ success: false, message: 'Invalid Aadhaar number' });
+    }
+
+    const [rows] = await db.query(
+      'SELECT admission_type FROM student_master WHERE aadhar = ?',
+      [aadhar]
+    );
+
+    const appliedCategories = rows.map(r => r.admission_type);
+
+    return res.json({
+      success: true,
+      appliedCategories
+    });
+  } catch (err) {
+    console.error('[getStudentByAadhaar error]', err);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+/**
+ * Check if email or mobile is already registered
+ */
+const checkAvailability = async (req, res) => {
+  try {
+    const { email, mobile } = req.query;
+    let emailExists = false;
+    let mobileExists = false;
+
+    if (email) {
+      const student = await Student.findByEmail(email.trim().toLowerCase());
+      if (student) emailExists = true;
+    }
+
+    if (mobile) {
+      const student = await findStudentByLoginIdentifier(mobile.trim());
+      if (student) mobileExists = true;
+    }
+
+    return res.json({
+      success: true,
+      emailExists,
+      mobileExists
+    });
+  } catch (err) {
+    console.error('[checkAvailability error]', err);
+    res.status(500).json({ success: false, message: 'Server error' });
   }
 };
 
@@ -577,5 +637,7 @@ module.exports = {
   sendOTP,
   verifyOTP,
   resetPasswordOTP,
+  getStudentByAadhaar,
+  checkAvailability
 };
 

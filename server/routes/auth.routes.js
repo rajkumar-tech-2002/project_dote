@@ -7,6 +7,7 @@ const {
   sendOTP,
   verifyOTP,
   resetPasswordOTP,
+  getStudentByAadhaar,
 } = require('../controllers/auth.controller');
 const { protect } = require('../middleware/auth.middleware');
 const router = express.Router();
@@ -16,6 +17,9 @@ router.post('/login', login);
 router.post('/logout', logout);
 router.get('/logout', logout);
 router.post('/change-password', protect, changePassword);
+
+// Aadhaar Auto-Fetch
+router.get('/student-by-aadhar/:aadhar', getStudentByAadhaar);
 
 // OTP Based Password Reset
 router.post('/student/send-otp', sendOTP);

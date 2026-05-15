@@ -19,7 +19,7 @@ const StudentApplicationReport = () => {
       try {
         const [reportRes, collegeRes] = await Promise.all([
           axios.get(`/api/admin/student-applications/${id}/report`, { withCredentials: true }),
-          axios.get('/api/master/colleges'),
+          axios.get('/api/admin/colleges'),
         ]);
 
         if (reportRes.data?.success) {
@@ -28,7 +28,9 @@ const StudentApplicationReport = () => {
           setReportData(null);
         }
 
-        if (Array.isArray(collegeRes.data)) {
+        if (collegeRes.data?.success && Array.isArray(collegeRes.data.colleges)) {
+          setColleges(collegeRes.data.colleges);
+        } else if (Array.isArray(collegeRes.data)) {
           setColleges(collegeRes.data);
         } else {
           setColleges([]);

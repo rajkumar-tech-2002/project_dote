@@ -85,7 +85,7 @@ const getDashboardStats = async (req, res) => {
     // 9. Recent Activity (Latest 5 Students)
     const recentActivity = await safeQuery(`
       SELECT student_name, COALESCE(application_no, 'Draft') as application_no, application_status, id 
-      FROM student_master 
+      FROM student_master
       ORDER BY id DESC 
       LIMIT 5
     `);
@@ -313,68 +313,17 @@ const updateFeesMasterEntry = async (req, res) => {
     res.status(500).json({ message: 'Failed to update fee entry' });
   }
 };
-
 const getStudentApplications = async (_req, res) => {
   try {
-    const [columns] = await db.query(
-      `SELECT COLUMN_NAME
-       FROM INFORMATION_SCHEMA.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE()
-         AND TABLE_NAME = 'student_master'`
-    );
-    const availableColumns = new Set(columns.map((c) => c.COLUMN_NAME));
-
-    const selectColumns = ['id'];
-    const optionalColumns = [
-      'application_no',
-      'student_name',
-      'email',
-      'mobile',
-      'gender',
-      'community',
-      'created_at',
-      'last_institution_district',
-      'college_choices',
-      'photo',
-      'marksheet_certificate',
-      'qualifying_marksheet_certificate',
-      'transfer_certificate',
-      'community_certificate'
-    ];
-
-    optionalColumns.forEach((col) => {
-      if (availableColumns.has(col)) {
-        selectColumns.push(col);
-      } else {
-        selectColumns.push(`NULL AS ${col}`);
-      }
-    });
-
-    if (availableColumns.has('experience_certificate')) {
-      selectColumns.push('experience_certificate');
-    } else if (availableColumns.has('experinece_certificate')) {
-      selectColumns.push('experinece_certificate AS experience_certificate');
-    } else {
-      selectColumns.push('NULL AS experience_certificate');
-    }
-
-    const whereClauses = [];
-    if (availableColumns.has('application_no')) {
-      whereClauses.push("application_no IS NOT NULL AND TRIM(application_no) <> ''");
-    }
-    if (availableColumns.has('application_status')) {
-      whereClauses.push("LOWER(application_status) = 'submitted'");
-    }
-
-    const whereSQL = whereClauses.length ? `WHERE ${whereClauses.join(' OR ')}` : '';
-    const orderBySQL = availableColumns.has('created_at') ? 'ORDER BY created_at DESC' : 'ORDER BY id DESC';
-
     const [applications] = await db.query(
       `SELECT
-        ${selectColumns.join(',\n        ')}
+        id, application_no, application_status, admission_type, created_at,
+        student_name, email, mobile, gender, community, photo,
+        marksheet_certificate, transfer_certificate, community_certificate
       FROM student_master
-      ${whereSQL}
-      ${orderBySQL}`
+      WHERE application_no IS NOT NULL AND application_no <> ''
+        AND LOWER(application_status) = 'submitted'
+      ORDER BY created_at DESC`
     );
 
     res.status(200).json({ success: true, applications });
@@ -387,17 +336,16 @@ const getStudentApplications = async (_req, res) => {
 const getStudentApplicationReport = async (req, res) => {
   try {
     const { id } = req.params;
-    const student = await Student.findById(id);
+    const [rows] = await db.query(`
+      SELECT * FROM student_master WHERE id = ?
+    `, [id]);
+    const student = rows[0];
 
     if (!student) {
-      return res.status(404).json({ message: 'Student not found' });
+      return res.status(404).json({ message: 'Application not found' });
     }
 
-    if (!student.application_no) {
-      return res.status(400).json({ message: 'Student application is not submitted yet' });
-    }
-
-    const marks = await Application.findByStudentId(student.id);
+    const marks = await Application.findByApplicationId(id);
 
     const completedSteps = [
       student.student_name && student.dob && student.gender ? 1 : 0,
@@ -481,7 +429,8 @@ const listPayments = async (req, res) => {
     const whereSQL = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
     const [rows] = await db.query(
-      `SELECT id, application_no, student_name, email, mobile, payment_order_id, payment_id, payment_amount, application_status, created_at
+      `SELECT id, application_no, payment_order_id, payment_id, payment_amount, application_status, created_at,
+              student_name, email, mobile
        FROM student_master
        ${whereSQL}
        ORDER BY created_at DESC
@@ -524,7 +473,13 @@ const getPaymentDetail = async (req, res) => {
     const { orderId } = req.params;
     if (!orderId) return res.status(400).json({ message: 'orderId is required' });
 
-    const [[studentRow]] = await db.query(`SELECT * FROM student_master WHERE payment_order_id = ? OR payment_id = ? LIMIT 1`, [orderId, orderId]);
+    const [[studentRow]] = await db.query(`
+      SELECT id, application_no, payment_order_id, payment_id, payment_amount, application_status, created_at,
+             student_name, email, mobile
+      FROM student_master
+      WHERE payment_order_id = ? OR payment_id = ? 
+      LIMIT 1
+    `, [orderId, orderId]);
     if (!studentRow) return res.status(404).json({ message: 'Payment not found' });
 
     const [refunds] = await db.query(`SELECT * FROM refund_records WHERE order_id = ? OR tracking_id = ? ORDER BY created_at DESC`, [studentRow.payment_order_id || null, studentRow.payment_id || null]);

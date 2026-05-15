@@ -8,15 +8,21 @@ import { useNavigate } from 'react-router-dom';
 import DataTable from '../../components/DataTable';
 import { getActionColumn, getDateColumn } from '../../utils/tableHelpers';
 
-function parseCollegeChoiceCodes(collegeChoices) {
-  if (collegeChoices == null || collegeChoices === '') return [];
-  try {
-    const raw = typeof collegeChoices === 'string' ? JSON.parse(collegeChoices) : collegeChoices;
-    if (!Array.isArray(raw)) return [];
-    return raw.map((c) => String(c).trim()).filter(Boolean);
-  } catch {
-    return [];
+function parseCollegeChoiceCodes(choices) {
+  if (!choices) return [];
+  if (Array.isArray(choices)) return choices.filter(Boolean).map(String);
+  if (typeof choices === 'string') {
+    if (choices.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(choices);
+        return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : [String(choices)];
+      } catch (e) {
+        return choices.split(',').map(c => c.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      }
+    }
+    return choices.split(',').map(c => c.trim()).filter(Boolean);
   }
+  return [];
 }
 
 function applicationListsInstitution(collegeChoices, insCode) {
