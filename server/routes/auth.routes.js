@@ -21,6 +21,10 @@ router.post('/change-password', protect, changePassword);
 // Aadhaar Auto-Fetch
 router.get('/student-by-aadhar/:aadhar', getStudentByAadhaar);
 
+// Check Availability (Email/Mobile)
+const { checkAvailability } = require('../controllers/auth.controller');
+router.get('/check-availability', checkAvailability);
+
 // OTP Based Password Reset
 router.post('/student/send-otp', sendOTP);
 router.post('/student/verify-otp', verifyOTP);

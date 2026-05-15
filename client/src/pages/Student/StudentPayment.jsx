@@ -36,6 +36,7 @@ const StudentPayment = () => {
   const noFeeCommunities = Array.isArray(state.noFeeCommunities) ? state.noFeeCommunities : [];
   const isAddonMode = !!state.isAddonMode;
   const newColleges = Array.isArray(state.newColleges) ? state.newColleges : [];
+  const alreadyPaid = Number(state.alreadyPaid) || 0;
 
   const [checking, setChecking] = useState(true);
   const [orderId] = useState(() => `ORD${Date.now().toString(36).toUpperCase()}`);
@@ -159,15 +160,15 @@ const StudentPayment = () => {
                     <p className="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight mb-2">
                       {feeLabel}
                     </p>
-                    {state.alreadyPaid > 0 && (
+                    {alreadyPaid > 0 && (
                       <div className="mt-4 space-y-1 border-t border-slate-200 pt-4">
                         <div className="flex justify-between text-[10px] font-bold uppercase text-slate-400 tracking-widest">
                           <span>Total Required</span>
-                          <span>{formatInr(amountInr + state.alreadyPaid)}</span>
+                          <span>{formatInr(amountInr + alreadyPaid)}</span>
                         </div>
                         <div className="flex justify-between text-[10px] font-bold uppercase text-emerald-600 tracking-widest">
                           <span>Already Paid</span>
-                          <span>- {formatInr(state.alreadyPaid)}</span>
+                          <span>- {formatInr(alreadyPaid)}</span>
                         </div>
                       </div>
                     )}

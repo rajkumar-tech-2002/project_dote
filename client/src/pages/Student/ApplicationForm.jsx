@@ -1486,7 +1486,7 @@ const ApplicationForm = () => {
                 disabled={isSubmitted}
               />
             )}
-            {currentStep === 9 && <FormSummary data={formData} onGoToStep={handleModifyStep} isSubmitted={isSubmitted} applicationNo={applicationNo} eduHistory={eduHistory} marksData={marksData} attempts={attempts} selectedAttempts={selectedAttempts} colleges={colleges} onPreview={setPreviewUrl} master={master} />}
+            {currentStep === 9 && <FormSummary data={formData} onGoToStep={handleModifyStep} isSubmitted={isSubmitted} applicationNo={applicationNo} eduHistory={eduHistory} marksData={marksData} attempts={attempts} selectedAttempts={selectedAttempts} colleges={colleges} onPreview={setPreviewUrl} master={master} alreadyPaid={alreadyPaid} remainingFeeInr={remainingFeeInr} />}
           </div>
 
           <div className="mt-12 flex flex-col md:flex-row justify-between items-center gap-4 pt-10 border-t border-slate-200">
@@ -1559,7 +1559,7 @@ const CheckboxCard = ({ label, name, checked, onChange, disabled = false }) => (
 // ─────────────────────────────────────────────────────────
 // Form Summary / Review Component
 // ─────────────────────────────────────────────────────────
-const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory, marksData, attempts, selectedAttempts, colleges, onPreview, master }) => {
+const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory, marksData, attempts, selectedAttempts, colleges, onPreview, master, alreadyPaid, remainingFeeInr }) => {
   const SummarySection = ({ title, stepId, children }) => (
     <div className="bg-white rounded-xl p-4 md:p-8 border border-slate-200 mb-6 relative shadow-sm">
       <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-4">
