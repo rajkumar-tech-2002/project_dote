@@ -132,13 +132,14 @@ exports.ccavCallback = async (req, res) => {
     console.log('Decrypted response:', decResp);
 
     const data = qs.parse(decResp);
-    const {
-      order_status: orderStatus,
-      tracking_id: trackingId,
-      merchant_param1: studentId,
-      order_id: orderId,
-      amount,
-    } = data;
+    console.log('Decrypted response object:', data);
+
+    // Robustly accept multiple possible field names returned by CCAvenue
+    const orderStatus = data.order_status || data.status || data.Order_Status || '';
+    const orderId = data.order_id || data.order_no || data.orderNo || '';
+    const trackingId = data.tracking_id || data.reference_no || data.referenceNo || data.ref_no || '';
+    const studentId = data.merchant_param1 || data.merchant_param_1 || '';
+    const amount = data.amount || data.order_amt || data.order_amount || data.order_amt_val || '';
 
     // ── Basic validation ──────────────────────────────────────────────────
     if (!orderId || !orderStatus) {
@@ -174,8 +175,8 @@ exports.ccavCallback = async (req, res) => {
       `Fee check — community: ${student.community}, expected: ${expectedAmount}, received: ${receivedAmount}`
     );
 
-    if (receivedAmount !== parseFloat(expectedAmount)) {
-      console.error(`Amount mismatch! Expected ${expectedAmount}, got ${receivedAmount}`);
+    if (receivedAmount < parseFloat(expectedAmount)) {
+      console.error(`Amount underpaid! Expected ${expectedAmount}, got ${receivedAmount}`);
       return res.redirect(
         `${frontendUrl}/student/payment-status?status=Failed&error=Amount mismatch detected`
       );
@@ -277,7 +278,8 @@ async function checkOrderStatus(orderId) {
       const expectedAmount = await computeExpectedAmount(existing);
       const receivedAmount = parseFloat(amount || 0);
 
-      if (receivedAmount === parseFloat(expectedAmount) && trackingId) {
+      if (receivedAmount >= parseFloat(expectedAmount) && trackingId) {
+        console.log(`[Order Tracker] Received amount ${receivedAmount} >= expected ${expectedAmount}, proceeding to auto-process.`);
         const appNo = await Student.submit(studentId, trackingId, { orderId, amount });
         console.log(`[Order Tracker] Successfully submitted application and auto-resolved drop case. AppNo: ${appNo}`);
 
