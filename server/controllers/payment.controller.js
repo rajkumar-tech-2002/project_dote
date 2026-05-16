@@ -183,8 +183,8 @@ exports.ccavCallback = async (req, res) => {
       `Fee check — community: ${student.community}, expected: ${expectedAmount}, received: ${receivedAmount}`
     );
 
-    if (receivedAmount < parseFloat(expectedAmount)) {
-      console.error(`Amount underpaid! Expected ${expectedAmount}, got ${receivedAmount}`);
+    if (receivedAmount !== parseFloat(expectedAmount)) {
+      console.error(`Amount mismatch! Expected ${expectedAmount}, got ${receivedAmount}`);
       return res.redirect(
         `${frontendUrl}/student/payment-status?status=Failed&error=Amount mismatch detected`
       );
