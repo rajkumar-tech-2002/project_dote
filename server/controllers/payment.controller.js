@@ -50,7 +50,8 @@ function collegeCount(college_choices) {
 async function computeExpectedAmount(student, isAddon = false, addonCount = 0) {
   const base = await getBaseFee(student.community);
   if (isAddon) {
-    return base * (Number(addonCount) || 0);
+    // Standardize addon multiplier to at least 1
+    return base * Math.max(Number(addonCount) || 1, 1);
   }
   const count = collegeCount(student.college_choices);
   return base * count;
@@ -184,56 +185,72 @@ exports.ccavCallback = async (req, res) => {
       const newColleges = newCollegesStr.split(',').filter(Boolean);
 
       // ── Amount verification against fees_master ───────────────────────────
-      // We must use the addon parameters if it was an addon payment
-      const expectedAmount = await computeExpectedAmount(student, isAddon, newColleges.length);
-      const receivedAmount = parseFloat(amount);
-
-      console.log(
-        `Fee check — community: ${student.community}, type: ${isAddon ? 'ADDON' : 'INITIAL'}, expected: ${expectedAmount}, received: ${receivedAmount}`
+      const expectedAmount = await computeExpectedAmount(
+        student,
+        isAddon,
+        newColleges.length
       );
 
-      if (receivedAmount < parseFloat(expectedAmount)) {
-        console.error(`Insufficient amount! Expected ${expectedAmount}, got ${receivedAmount}`);
+      const expected = parseFloat(expectedAmount);
+      const receivedAmount = parseFloat(amount || 0);
+
+      console.log(
+        `💰 Fee check — community: ${student.community}, type: ${isAddon ? 'ADDON' : 'INITIAL'}, expected: ${expected}, received: ${receivedAmount}`
+      );
+
+      // Accept:
+      // ✅ exact amount
+      // ✅ higher amount
+      // Reject:
+      // ❌ lower amount
+      if (receivedAmount < expected) {
+        console.error(`❌ Insufficient amount! Expected minimum ${expected}, got ${receivedAmount}`);
         return res.redirect(
           `${frontendUrl}/student/payment-status?status=Failed&error=Insufficient amount detected`
         );
       }
 
+      console.log('✅ Payment amount verified successfully');
+
       // If student is not yet submitted but performing an 'addon' payment, 
       // we should treat it as a submission if they have no application_no.
-      // This covers the case where a user clicks "Go to College Selection" from Draft state.
-      if (isAddon && student.application_no) {
-        await Student.appendAddonData(studentId, {
-          newColleges,
-          paymentId: trackingId,
-          orderId,
-          amount: receivedAmount,
-          transactionType: 'Addon College Payment'
-        });
-        
-        return res.redirect(
-          `${frontendUrl}/student/payment-status?status=Success&appNo=${student.application_no}&trackingId=${trackingId}&addon=true&count=${newColleges.length}`
-        );
-      } else {
-        // Either it's INITIAL payment OR it's an addon payment for a DRAFT application.
-        // In both cases, we must call Student.submit to assign appNo and set status to 'Submitted'.
-        const appNo = await Student.submit(studentId, student.admission_type, trackingId, { orderId, amount: receivedAmount });
-        console.log('Application number assigned:', appNo);
+      try {
+        if (isAddon && student.application_no) {
+          await Student.appendAddonData(studentId, {
+            newColleges,
+            paymentId: trackingId,
+            orderId,
+            amount: receivedAmount,
+            transactionType: 'Addon College Payment'
+          });
+          
+          return res.redirect(
+            `${frontendUrl}/student/payment-status?status=Success&appNo=${student.application_no}&trackingId=${trackingId}&addon=true&count=${newColleges.length}`
+          );
+        } else {
+          // Either it's INITIAL payment OR it's an addon payment for a DRAFT application.
+          const appNo = await Student.submit(studentId, student.admission_type, trackingId, { orderId, amount: receivedAmount });
+          console.log('✅ Application number assigned:', appNo);
 
-        // Trigger SUCCESS Notifications (Non-blocking)
-        const updatedStudent = await Student.findById(studentId);
-        if (updatedStudent && updatedStudent.mobile) {
-          sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
-            .catch(err => console.error('[SMS Callback Error]', err));
-        }
-        if (updatedStudent && updatedStudent.email) {
-          sendConfirmationEmail(updatedStudent, true)
-            .catch(err => console.error('[Mail Callback Error]', err));
-        }
+          // Trigger SUCCESS Notifications (Non-blocking)
+          const updatedStudent = await Student.findById(studentId);
+          if (updatedStudent && updatedStudent.mobile) {
+            sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
+              .catch(err => console.error('[SMS Callback Error]', err));
+          }
+          if (updatedStudent && updatedStudent.email) {
+            sendConfirmationEmail(updatedStudent, true)
+              .catch(err => console.error('[Mail Callback Error]', err));
+          }
 
-        return res.redirect(
-          `${frontendUrl}/student/payment-status?status=Success&appNo=${appNo}&trackingId=${trackingId}`
-        );
+          return res.redirect(
+            `${frontendUrl}/student/payment-status?status=Success&appNo=${appNo}&trackingId=${trackingId}`
+          );
+        }
+      } catch (submitErr) {
+        console.error('❌ STUDENT SUBMIT FAILED:', submitErr);
+        console.error(submitErr.stack);
+        return res.redirect(`${frontendUrl}/student/payment?error=Submission failed after payment. Please contact support. Tracking ID: ${trackingId}`);
       }
     }
 
@@ -243,7 +260,8 @@ exports.ccavCallback = async (req, res) => {
       `${frontendUrl}/student/payment-status?status=${orderStatus || 'Failed'}&orderId=${orderId}`
     );
   } catch (err) {
-    console.error('CCAvenue callback error:', err);
+    console.error('❌ CCAvenue callback CRITICAL error:', err);
+    console.error(err.stack);
     return res.redirect(`${frontendUrl}/student/payment?error=Callback processing failed`);
   }
 };
@@ -313,7 +331,10 @@ async function checkOrderStatus(orderId) {
       const receivedAmount = parseFloat(amount);
       const expectedAmount = await computeExpectedAmount(existing, isAddon, newColleges.length);
 
-      if (receivedAmount >= parseFloat(expectedAmount) && trackingId) {
+      const expected = parseFloat(expectedAmount);
+
+      if (receivedAmount >= expected && trackingId) {
+        console.log(`✅ [Order Tracker] Payment amount verified for order ${orderId}`);
         if (isAddon && existing.application_no) {
           await Student.appendAddonData(studentId, {
             newColleges,
