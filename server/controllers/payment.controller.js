@@ -141,13 +141,14 @@ exports.ccavCallback = async (req, res) => {
     console.log('Decrypted response:', decResp);
 
     const data = qs.parse(decResp);
-    const {
-      order_status: orderStatus,
-      tracking_id: trackingId,
-      merchant_param1: studentId,
-      order_id: orderId,
-      amount,
-    } = data;
+    console.log('Decrypted response object:', data);
+
+    // Robustly accept multiple possible field names returned by CCAvenue
+    const orderStatus = data.order_status || data.status || data.Order_Status || '';
+    const orderId = data.order_id || data.order_no || data.orderNo || '';
+    const trackingId = data.tracking_id || data.reference_no || data.referenceNo || data.ref_no || '';
+    const studentId = data.merchant_param1 || data.merchant_param_1 || '';
+    const amount = data.amount || data.order_amt || data.order_amount || data.order_amt_val || '';
 
     // ── Basic validation ──────────────────────────────────────────────────
     if (!orderId || !orderStatus) {
@@ -301,18 +302,24 @@ async function checkOrderStatus(orderId) {
       const amount = statusResult.order_amt || statusResult.amount;
       const studentId = existing.id;
 
-      const isAddon = statusResult.merchant_param2 === 'ADDON';
-      const newCollegesStr = statusResult.merchant_param3 || '';
-      const newColleges = newCollegesStr.split(',').filter(Boolean);
+      const expectedAmount = await computeExpectedAmount(existing);
+      const receivedAmount = parseFloat(amount || 0);
 
-      if (isAddon) {
-        await Student.appendAddonData(studentId, {
-          newColleges,
-          paymentId: trackingId,
-          orderId,
-          amount: receivedAmount,
-          transactionType: 'Addon College Payment'
-        });
+      if (receivedAmount >= parseFloat(expectedAmount) && trackingId) {
+        console.log(`[Order Tracker] Received amount ${receivedAmount} >= expected ${expectedAmount}, proceeding to auto-process.`);
+        const appNo = await Student.submit(studentId, trackingId, { orderId, amount });
+        console.log(`[Order Tracker] Successfully submitted application and auto-resolved drop case. AppNo: ${appNo}`);
+
+        const updatedStudent = await Student.findById(studentId);
+        if (updatedStudent && updatedStudent.mobile) {
+          sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
+            .catch(err => console.error('[SMS Auto-Tracker Error]', err));
+        }
+        if (updatedStudent && updatedStudent.email) {
+          sendConfirmationEmail(updatedStudent, true)
+            .catch(err => console.error('[Mail Auto-Tracker Error]', err));
+        }
+
         statusResult.auto_processed = true;
       } else {
         const expectedAmount = await computeExpectedAmount(existing);
