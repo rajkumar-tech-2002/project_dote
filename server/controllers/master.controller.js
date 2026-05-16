@@ -83,7 +83,7 @@ const getMasterData = async (req, res) => {
       cities:            cityRows.map(r => r.ins_city),
       motherTongue:      ['Tamil', 'English', 'Telugu', 'Kannada', 'Malayalam', 'Hindi', 'Urdu', 'Others'],
       mediumOfInstruction: ['Tamil', 'English', 'Urdu', 'Others'],
-      admissionType:     ['First Year', 'First Year (Renewable Energy (or) Digital Manufacturing Technology)', 'Lateral Entry', 'Part Time'],
+      admissionType:     ['First Year', 'First Year (Special)', 'Lateral Entry', 'Part Time'],
       hscExamType:       ['Regular', 'Private', 'Improvement'],
       hscMajorStream:    ['Science (PCM)', 'Science (PCB)', 'Commerce', 'Arts'],
       nativity:          ['Tamil Nadu', 'Other State'],

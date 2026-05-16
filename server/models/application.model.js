@@ -1,8 +1,13 @@
 const db = require('../config/db.config');
 
 const Application = {
+  findByApplicationId: async (studentId) => {
+    const [rows] = await db.query('SELECT * FROM mark_details WHERE student_id = ? ORDER BY id DESC LIMIT 1', [studentId]);
+    return rows[0];
+  },
+
   findByStudentId: async (studentId) => {
-    const [rows] = await db.query('SELECT * FROM mark_details WHERE student_id = ?', [studentId]);
+    const [rows] = await db.query('SELECT * FROM mark_details WHERE student_id = ? ORDER BY id DESC LIMIT 1', [studentId]);
     return rows[0];
   },
 
@@ -10,7 +15,13 @@ const Application = {
     const validQualifiers = ['sslc', 'hsc', 'iti'];
     const activeQualifier = validQualifiers.find(q => data[q] === 'Yes');
 
+    // Fetch existing application_no if any
+    const [[student]] = await db.query('SELECT application_no FROM student_master WHERE id = ?', [studentId]);
+    
     let processedData = { ...data };
+    if (student && student.application_no) {
+      processedData.application_id = student.application_no;
+    }
 
     if (activeQualifier) {
       // Dynamically identify all columns to nullify inactive education data
@@ -35,7 +46,7 @@ const Application = {
       const lowerKey = key.toLowerCase();
       const isFlag = validQualifiers.includes(lowerKey);
       const hasPrefix = validQualifiers.some(q => lowerKey.startsWith(`${q}_`));
-      return (isFlag || hasPrefix) && key !== 'student_id';
+      return (isFlag || hasPrefix || key === 'application_id') && key !== 'student_id' && key !== 'admissionType';
     });
 
     if (entries.length === 0) {
@@ -73,6 +84,7 @@ const Application = {
   upsertStep6: async (studentId, data) => {
     await Application.upsertMarks(studentId, data);
   },
+  
   getCollegeList: async ({ search = '', city = '', type = '', gender = '', hostelRequired = false } = {}) => {
     let query = `
       SELECT ins_code, ins_name, ins_city, ins_district, ins_type, ins_type_id, ins_category, ins_status, ins_male_hostel, ins_female_hostel
@@ -80,10 +92,8 @@ const Application = {
       WHERE ins_type_id = 1
         AND ins_status = 1
     `;
-    // WHERE ins_type_id IN (1, 2)
     const params = [];
 
-    // Filtering by Hostel and Gender
     if (String(hostelRequired) === 'true') {
       const g = String(gender).toLowerCase();
       if (g === 'male') {
@@ -102,8 +112,6 @@ const Application = {
       params.push(Number(type));
     }
     query += ' ORDER BY ins_code ASC LIMIT 500';
-    console.log('[getCollegeList] Params:', params);
-    console.log('[getCollegeList] Query:', query);
     const [rows] = await db.query(query, params);
     return rows;
   },

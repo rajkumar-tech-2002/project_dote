@@ -34,6 +34,9 @@ const StudentPayment = () => {
   const fullName = state.fullName || 'Applicant';
   const community = state.community || '';
   const noFeeCommunities = Array.isArray(state.noFeeCommunities) ? state.noFeeCommunities : [];
+  const isAddonMode = !!state.isAddonMode;
+  const newColleges = Array.isArray(state.newColleges) ? state.newColleges : [];
+  const alreadyPaid = Number(state.alreadyPaid) || 0;
 
   const [checking, setChecking] = useState(true);
   const [orderId] = useState(() => `ORD${Date.now().toString(36).toUpperCase()}`);
@@ -56,11 +59,17 @@ const StudentPayment = () => {
           navigate('/login', { replace: true });
           return;
         }
+        /* 
+        Removing this check to allow payments for "Update College" mode 
+        even if the application is already submitted.
+        */
+        /*
         if (res.data?.isSubmitted) {
           toast.info('Your application is already submitted.');
           navigate('/student/my-application', { replace: true });
           return;
         }
+        */
         if (isStatutoryFree) {
           toast.info('No payment is required for your community. Confirm submission from step 9 of the application.');
           navigate('/student/apply', { replace: true });
@@ -84,7 +93,11 @@ const StudentPayment = () => {
 
   const handleProceedToPayment = () => {
     // Redirect to the backend endpoint which will handle encryption and CCAvenue redirect
-    window.location.href = `${axios.defaults.baseURL || ''}/api/payment/initiate?amount=${amountInr}&orderId=${orderId}`;
+    let url = `${axios.defaults.baseURL || ''}/api/payment/initiate?amount=${amountInr}&orderId=${orderId}`;
+    if (isAddonMode) {
+      url += `&isAddon=true&newColleges=${newColleges.join(',')}`;
+    }
+    window.location.href = url;
   };
 
   if (checking) {
@@ -124,7 +137,9 @@ const StudentPayment = () => {
                   Secure Checkout Process
                 </p>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tighter">Application Payment</h2>
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tighter">
+                {isAddonMode ? 'Addon College Payment' : 'Application Payment'}
+              </h2>
               <p className="text-slate-400 text-sm font-medium mt-1">Merchant: {MERCHANT_LABEL}</p>
             </div>
           </div>
@@ -139,14 +154,28 @@ const StudentPayment = () => {
                   </h3>
                   <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
                     <div className="flex justify-between items-start mb-6">
-                      <span className="text-sm font-bold text-slate-500 uppercase">Application Fee</span>
+                      <span className="text-sm font-bold text-slate-500 uppercase">Net Balance to Pay</span>
                       <Wallet className="text-blue-600" size={24} />
                     </div>
                     <p className="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight mb-2">
                       {feeLabel}
                     </p>
-                    <p className="text-xs text-slate-500 leading-relaxed font-medium">
-                      Total payable amount including all selected college preferences and base community fees.
+                    {alreadyPaid > 0 && (
+                      <div className="mt-4 space-y-1 border-t border-slate-200 pt-4">
+                        <div className="flex justify-between text-[10px] font-bold uppercase text-slate-400 tracking-widest">
+                          <span>Total Required</span>
+                          <span>{formatInr(amountInr + alreadyPaid)}</span>
+                        </div>
+                        <div className="flex justify-between text-[10px] font-bold uppercase text-emerald-600 tracking-widest">
+                          <span>Already Paid</span>
+                          <span>- {formatInr(alreadyPaid)}</span>
+                        </div>
+                      </div>
+                    )}
+                    <p className="text-xs text-slate-500 leading-relaxed font-medium mt-4">
+                      {isAddonMode 
+                        ? `Payment for adding ${newColleges.length} new college(s) to your existing application.`
+                        : 'Total payable amount including all selected college preferences and base community fees.'}
                     </p>
                   </div>
                 </div>

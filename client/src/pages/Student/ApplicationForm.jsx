@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { downloadOfficialPDF } from '../../utils/pdfDownload';
 
 const steps = [
@@ -99,6 +99,23 @@ const isFirstYearAdmissionType = (value) => {
 
 const isLateralEntryAdmission = (value) => normalizeAdmissionType(value) === 'Lateral Entry';
 
+const parseCollegeChoices = (choices) => {
+  if (!choices) return [];
+  if (Array.isArray(choices)) return choices.filter(Boolean).map(String);
+  if (typeof choices === 'string') {
+    if (choices.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(choices);
+        return Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : [String(choices)];
+      } catch (e) {
+        return choices.split(',').map(c => c.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      }
+    }
+    return choices.split(',').map(c => c.trim()).filter(Boolean);
+  }
+  return [];
+};
+
 const getAdmissionMarkTabConfig = (admissionType) => {
   const rawNormalized = normalizeAdmissionType(admissionType);
   const isFirstYear = isFirstYearAdmissionType(rawNormalized);
@@ -141,7 +158,7 @@ const COMMON_UPLOAD_LABEL = 'PDF / JPG / JPEG';
 const getDocumentProfile = (data) => {
   const admissionType = normalizeAdmissionType(data?.admissionType || '');
   if (admissionType === 'First Year (Special)') return 'HSC';
-  
+
   const raw = normalizeAdmissionType(data?.qualifyingType || admissionType);
   const upper = raw.toUpperCase();
   if (['ITI', 'HSC', 'SSLC'].includes(upper)) return upper;
@@ -202,9 +219,16 @@ const ApplicationForm = () => {
   const [modifyStepId, setModifyStepId] = useState(null);
   const [formData, setFormData] = useState(defaultForm);
   const [errors, setErrors] = useState({});
+  const [fieldErrors, setFieldErrors] = useState({}); // To track uniqueness errors (mobile, email, category)
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const [alreadyPaid, setAlreadyPaid] = useState(0);
+  const [initialPreferences, setInitialPreferences] = useState([]);
+  const isUpdateMode = location.state?.mode === 'updateCollege';
+  const isAddonMode = location.state?.mode === 'addonCollege';
 
   // --- NEW STRUCTURED STATE ---
   const [eduHistory, setEduHistory] = useState([{ standard: "6", school: "", year: "", state: "Tamil Nadu", district: "" }]);
@@ -233,6 +257,20 @@ const ApplicationForm = () => {
     const effectiveCount = selectedCount > 0 ? selectedCount : 1;
     return payableApplicationFeeInr(formData.community, master, effectiveCount);
   }, [formData.community, formData.preferences, master]);
+
+  const addonFeeInr = useMemo(() => {
+    if (!isAddonMode) return 0;
+    // Newly selected colleges = preferences minus initialPreferences
+    const newChoices = (formData.preferences || []).filter(p => !initialPreferences.includes(p));
+    return payableApplicationFeeInr(formData.community, master, newChoices.length);
+  }, [formData.community, formData.preferences, initialPreferences, master, isAddonMode]);
+
+  const remainingFeeInr = useMemo(() => {
+    if (isAddonMode) return addonFeeInr;
+    const fee = applicationFeeInr - alreadyPaid;
+    return Math.max(0, fee);
+  }, [applicationFeeInr, alreadyPaid, isAddonMode, addonFeeInr]);
+
   const lockedQualifyingType = getLockedQualifyingType(formData.admissionType, marksData);
 
   useEffect(() => {
@@ -390,6 +428,41 @@ const ApplicationForm = () => {
     }
   }, [formData.admissionType]);
 
+  const checkUniqueness = async (field, value) => {
+    if (!value || isSubmitted) return;
+    try {
+      const params = field === 'email' ? { email: value } : { mobile: value };
+      const res = await axios.get('/api/auth/check-availability', { params });
+      if (res.data.success) {
+        if (field === 'email' && res.data.emailExists) {
+          setFieldErrors(prev => ({ ...prev, email: "This email ID is already used in another application. Please use a different email ID." }));
+        } else if (field === 'mobile' && res.data.mobileExists) {
+          setFieldErrors(prev => ({ ...prev, mobile: "This mobile number is already used in another application. Please use a different mobile number." }));
+        } else {
+          setFieldErrors(prev => ({ ...prev, [field]: null }));
+        }
+      }
+    } catch (err) {
+      console.error("Error checking availability", err);
+    }
+  };
+
+  const checkAadharCategoryUniqueness = async (aadhar, category) => {
+    if (!aadhar || !category || aadhar.length !== 12 || isSubmitted) return;
+    try {
+      const res = await axios.get(`/api/auth/student-by-aadhar/${aadhar}`);
+      if (res.data.success) {
+        if (res.data.appliedCategories?.includes(category)) {
+          setFieldErrors(prev => ({ ...prev, aadharCategory: "You have already applied for this admission category." }));
+        } else {
+          setFieldErrors(prev => ({ ...prev, aadharCategory: null }));
+        }
+      }
+    } catch (err) {
+      console.error("Error checking aadhar uniqueness", err);
+    }
+  };
+
   const flattenPayload = (data) => {
     const payload = {};
 
@@ -416,6 +489,9 @@ const ApplicationForm = () => {
     payload.standard_yop = eduHistory.map(row => row.year).join(',');
     payload.standard_district = eduHistory.map(row => row.district).join(',');
     payload.standard_state = eduHistory.map(row => row.state).join(',');
+
+    // 3. College Choices as Comma Separated String
+    payload.preferences = (data.preferences || []).filter(Boolean).join(',');
 
     // 3. Map Mark Details — save every examination relevant to this admission category
     const markTabs = getAdmissionAllowedMarkTabs(data.admissionType);
@@ -497,13 +573,13 @@ const ApplicationForm = () => {
     // 2. Identify active mark tab (must stay within admission-allowed tabs)
     const allTypes = [...MARK_TAB_ORDER].reverse(); // Prioritize ITI, then HSC, then SSLC
     const allowedTabs = getAdmissionAllowedMarkTabs(normalizeAdmissionType(s.admission_type));
-    
+
     const fromFlags = allTypes.find(t => m && (m[t.toLowerCase()] === 'yes' || m[t.toLowerCase()] === 'Yes'));
     const fromMarks = allTypes.find(t => m && m[`${t.toLowerCase()}_subject1`]);
-    
+
     const candidate = (fromFlags && allowedTabs.includes(fromFlags) ? fromFlags : null)
       || (fromMarks && allowedTabs.includes(fromMarks) ? fromMarks : null);
-    
+
     const activePrefix = candidate ? candidate.toLowerCase() : '';
 
     const newMarksData = { ...marksData };
@@ -627,7 +703,7 @@ const ApplicationForm = () => {
         isGovtStudent: s.school_type === 'govt',
         hostelRequired: s.hostel_choice === 'yes',
         womensHostel: s.womens_choice === 'yes',
-        preferences: s.college_choices ? (() => { try { return JSON.parse(s.college_choices); } catch { return []; } })() : [],
+        preferences: parseCollegeChoices(s.college_choices),
         photoPath: s.photo || '',
         tcPath: s.transfer_certificate || '',
         marksheetPath: s.marksheet_certificate || s.qualifying_marksheet_certificate || '',
@@ -657,8 +733,24 @@ const ApplicationForm = () => {
 
       // Re-hydrate structured state
       unflattenData(s, m);
+
+      // Calculate already paid amount (Cumulative Total Only)
+      if (s.payment_amount) {
+        setAlreadyPaid(Number(s.payment_amount) || 0);
+      }
+
+      // Store initial preferences to distinguish from new ones in update mode
+      if (s.college_choices) {
+        setInitialPreferences(parseCollegeChoices(s.college_choices));
+      }
     } catch { }
   };
+
+  useEffect(() => {
+    if ((isUpdateMode || isAddonMode) && isSubmitted) {
+      setCurrentStep(7);
+    }
+  }, [isSubmitted, isUpdateMode, isAddonMode]);
 
   const loadMaster = async () => {
     try {
@@ -737,6 +829,7 @@ const ApplicationForm = () => {
         communityPath: null,
         experiencePath: null,
       }));
+      if (formData.aadhaar) checkAadharCategoryUniqueness(formData.aadhaar, value);
       return;
     }
 
@@ -770,9 +863,15 @@ const ApplicationForm = () => {
       setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
     }
 
-    // Clear error for this field
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: null }));
+    }
+
+    if (name === 'mobile' && value.length === 10) {
+      checkUniqueness('mobile', value);
+    }
+    if (name === 'email' && value.includes('@') && value.length > 5) {
+      checkUniqueness('email', value);
     }
   };
 
@@ -962,8 +1061,26 @@ const ApplicationForm = () => {
 
   const handleNext = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (isSubmitted) {
+
+    // Block if uniqueness errors exist
+    const hasFieldErrors = Object.values(fieldErrors).some(err => !!err);
+    if (hasFieldErrors) {
+      toast.error(Object.values(fieldErrors).find(err => !!err));
+      return;
+    }
+
+    if ((isUpdateMode || isAddonMode) && currentStep === 7) {
+      const saved = await saveCurrentStep();
+      if (saved) {
+        setCurrentStep(9);
+        window.scrollTo(0, 0);
+      }
+      return;
+    }
+
+    if (isSubmitted && !isUpdateMode) {
       setCurrentStep(p => Math.min(p + 1, steps.length));
+      window.scrollTo(0, 0);
       return;
     }
 
@@ -994,30 +1111,35 @@ const ApplicationForm = () => {
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
-    if (isSubmitted) { navigate('/student/my-application'); return; }
+    if (isSubmitted && !isUpdateMode && !isAddonMode) { navigate('/student/my-application'); return; }
 
     // Ensure all steps are valid before final submit
-    for (let i = 1; i < 10; i++) {
+    // In addon mode, we only care about Step 7 validation
+    const validationRange = isAddonMode ? [7] : [1, 2, 3, 4, 5, 6, 7, 8];
+    for (let i of validationRange) {
       if (!validateStep(i)) {
         setCurrentStep(i);
         return;
       }
     }
 
-    const isFree = applicationFeeInr <= 0;
+    const isFree = remainingFeeInr <= 0;
 
     if (isFree) {
       processFinalSubmission();
     } else {
-      const selectedCount = (formData.preferences || []).filter(Boolean).length;
+      const newChoices = (formData.preferences || []).filter(p => !initialPreferences.includes(p));
       navigate('/student/payment', {
         state: {
-          amountInr: applicationFeeInr,
+          amountInr: remainingFeeInr,
           community: formData.community,
           fullName: formData.fullName,
-          collegeCount: selectedCount,
+          collegeCount: newChoices.length,
           baseFee: communityApplicationFeeInr(formData.community, master),
           noFeeCommunities: master?.noFeeCommunities || [],
+          alreadyPaid: alreadyPaid,
+          isAddonMode: isAddonMode,
+          newColleges: newChoices
         },
       });
     }
@@ -1026,11 +1148,20 @@ const ApplicationForm = () => {
   const processFinalSubmission = async (paymentId = null) => {
     setSaving(true);
     try {
-      const res = await axios.post('/api/student/submit', { paymentId }, { withCredentials: true });
+      // 1. Ensure latest preferences are saved to DB
+      const payload = flattenPayload(formData);
+      await axios.put('/api/student/step/7', payload, { withCredentials: true });
+
+      // 2. Submit/Update application
+      const res = await axios.post('/api/student/submit', {
+        paymentId,
+        admissionType: formData.admissionType
+      }, { withCredentials: true });
+
       if (res.data.success) {
         setIsSubmitted(true);
         setApplicationNo(res.data.applicationNo);
-        toast.success(`Application submitted! ID: ${res.data.applicationNo}`);
+        toast.success(isUpdateMode ? 'Application updated successfully!' : `Application submitted! ID: ${res.data.applicationNo}`);
 
         // Auto-download PDF
         try {
@@ -1038,6 +1169,9 @@ const ApplicationForm = () => {
         } catch (pdfErr) {
           console.error('Auto-download failed:', pdfErr);
         }
+
+        // Redirect to locked view immediately
+        navigate('/student/apply', { replace: true, state: null });
       } else {
         toast.error(res.data.message || 'Submission failed. Please try again.');
       }
@@ -1062,7 +1196,7 @@ const ApplicationForm = () => {
     );
   }
 
-  if (isSubmitted && currentStep !== 9) {
+  if (isSubmitted && !isUpdateMode && !isAddonMode) {
     return (
       <MainLayout role="student">
         <div className="max-w-6xl mx-auto px-0 md:px-8 py-4 md:py-10">
@@ -1124,9 +1258,17 @@ const ApplicationForm = () => {
           </div>
 
           {isSubmitted && (
-            <div className="bg-emerald-50 text-emerald-700 px-6 py-2.5 rounded-xl border border-emerald-200 flex items-center gap-3">
-              <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-              <span className="text-[10px] font-black uppercase tracking-widest leading-none">Submitted: {applicationNo}</span>
+            <div className="flex flex-col md:flex-row gap-3">
+              <div className="bg-emerald-50 text-emerald-700 px-6 py-2.5 rounded-xl border border-emerald-200 flex items-center gap-3">
+                <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                <span className="text-[10px] font-black uppercase tracking-widest leading-none">Submitted: {applicationNo}</span>
+              </div>
+              {(isUpdateMode || isAddonMode) && (
+                <div className="bg-blue-50 text-blue-700 px-6 py-2.5 rounded-xl border border-blue-200 flex items-center gap-3">
+                  <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
+                  <span className="text-[10px] font-black uppercase tracking-widest leading-none">{isUpdateMode ? 'Update Mode' : 'Addon Mode'}: College Selection</span>
+                </div>
+              )}
             </div>
           )}
         </header>
@@ -1254,14 +1396,25 @@ const ApplicationForm = () => {
             {currentStep === 1 && (
               <PersonalDetails
                 data={formData}
-                errors={errors}
+                errors={{ ...errors, aadhaar: fieldErrors.aadharCategory || errors.aadhaar }}
                 onChange={handleInputChange}
                 master={master}
                 disabled={isSubmitted}
                 applicationFeeInr={applicationFeeInr}
               />
             )}
-            {currentStep === 2 && <ContactInfo data={formData} errors={errors} onChange={handleInputChange} disabled={isSubmitted} />}
+            {currentStep === 2 && (
+              <ContactInfo
+                data={formData}
+                errors={{
+                  ...errors,
+                  mobile: fieldErrors.mobile || errors.mobile,
+                  email: fieldErrors.email || errors.email
+                }}
+                onChange={handleInputChange}
+                disabled={isSubmitted}
+              />
+            )}
             {currentStep === 3 && <ParentDetails data={formData} errors={errors} onChange={handleInputChange} master={master} disabled={isSubmitted} />}
             {currentStep === 4 && <AcademicDetails data={formData} errors={errors} onChange={handleInputChange} onDistrictChange={handleDistrictChange} onEduHistDistrictChange={handleEduHistoryDistrictChange} master={master} eduHistory={eduHistory} setEduHistory={setEduHistory} disabled={isSubmitted} />}
             {currentStep === 5 && (
@@ -1313,7 +1466,18 @@ const ApplicationForm = () => {
               </div>
             )}
             {currentStep === 6 && <SpecialCategory data={formData} onChange={handleInputChange} disabled={isSubmitted} />}
-            {currentStep === 7 && <CollegeChoice data={formData} onChange={handleInputChange} onPrefChange={handlePreferenceChange} colleges={colleges} master={master} disabled={isSubmitted} />}
+            {currentStep === 7 && (
+              <CollegeChoice
+                data={formData}
+                onChange={handleInputChange}
+                onPrefChange={handlePreferenceChange}
+                colleges={colleges}
+                master={master}
+                disabled={isSubmitted && !isUpdateMode && !isAddonMode}
+                alreadySelected={initialPreferences}
+                isAddonMode={isAddonMode}
+              />
+            )}
             {currentStep === 8 && (
               <DocumentUploads
                 data={formData}
@@ -1322,7 +1486,7 @@ const ApplicationForm = () => {
                 disabled={isSubmitted}
               />
             )}
-            {currentStep === 9 && <FormSummary data={formData} onGoToStep={handleModifyStep} isSubmitted={isSubmitted} applicationNo={applicationNo} eduHistory={eduHistory} marksData={marksData} attempts={attempts} selectedAttempts={selectedAttempts} colleges={colleges} onPreview={setPreviewUrl} master={master} />}
+            {currentStep === 9 && <FormSummary data={formData} onGoToStep={handleModifyStep} isSubmitted={isSubmitted} applicationNo={applicationNo} eduHistory={eduHistory} marksData={marksData} attempts={attempts} selectedAttempts={selectedAttempts} colleges={colleges} onPreview={setPreviewUrl} master={master} alreadyPaid={alreadyPaid} remainingFeeInr={remainingFeeInr} />}
           </div>
 
           <div className="mt-12 flex flex-col md:flex-row justify-between items-center gap-4 pt-10 border-t border-slate-200">
@@ -1337,18 +1501,18 @@ const ApplicationForm = () => {
             {currentStep < 9 && (
               <button type="submit" disabled={saving}
                 className="bg-blue-600 text-white px-10 py-3.5 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-blue-700 transition-all border border-blue-500/30 active:scale-[0.98]">
-                {saving ? 'Saving...' : modifyStepId === currentStep ? 'Update' : 'Save and Continue'}
+                {saving ? 'Saving...' : (isUpdateMode && currentStep === 7) ? 'Preview Update' : modifyStepId === currentStep ? 'Update' : 'Save and Continue'}
               </button>
             )}
 
-            {currentStep === 9 && !isSubmitted && (
+            {currentStep === 9 && (!isSubmitted || isUpdateMode || isAddonMode) && (
               <button type="button" onClick={handleSubmit} disabled={saving}
                 className="bg-emerald-600 text-white px-12 py-3.5 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-emerald-700 transition-all border border-emerald-500/30 active:scale-[0.98]">
-                {saving ? 'Submitting...' : 'Confirm Submission'}
+                {saving ? (isUpdateMode || isAddonMode ? 'Updating...' : 'Submitting...') : (isUpdateMode || isAddonMode ? 'Confirm Addon Colleges' : 'Confirm Submission')}
               </button>
             )}
 
-            {currentStep === 9 && isSubmitted && (
+            {currentStep === 9 && isSubmitted && !isUpdateMode && !isAddonMode && (
               <button type="button" onClick={() => navigate('/student/my-application')}
                 className="bg-blue-900 text-white px-12 py-3.5 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-blue-950 transition-all active:scale-[0.98]">
                 Close View
@@ -1395,7 +1559,7 @@ const CheckboxCard = ({ label, name, checked, onChange, disabled = false }) => (
 // ─────────────────────────────────────────────────────────
 // Form Summary / Review Component
 // ─────────────────────────────────────────────────────────
-const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory, marksData, attempts, selectedAttempts, colleges, onPreview, master }) => {
+const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory, marksData, attempts, selectedAttempts, colleges, onPreview, master, alreadyPaid, remainingFeeInr }) => {
   const SummarySection = ({ title, stepId, children }) => (
     <div className="bg-white rounded-xl p-4 md:p-8 border border-slate-200 mb-6 relative shadow-sm">
       <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-4">
@@ -1600,10 +1764,16 @@ const FormSummary = ({ data, onGoToStep, isSubmitted, applicationNo, eduHistory,
                   <span className="font-bold text-slate-500 uppercase tracking-wider">Selected Colleges</span>
                   <span className="font-black text-slate-900">× {(data.preferences || []).filter(Boolean).length}</span>
                 </div>
+                {alreadyPaid > 0 && (
+                  <div className="flex justify-between items-center text-xs border-b border-slate-200 pb-2">
+                    <span className="font-bold text-slate-500 uppercase tracking-wider">Already Paid</span>
+                    <span className="font-black text-emerald-600">- ₹{alreadyPaid.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center pt-2">
-                  <span className="font-black text-blue-900 uppercase tracking-widest text-[10px]">Total Payable Amount</span>
+                  <span className="font-black text-blue-900 uppercase tracking-widest text-[10px]">Net Payable Amount</span>
                   <span className="text-2xl font-black text-blue-600 tracking-tight">
-                    {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(payableApplicationFeeInr(data.community, master, (data.preferences || []).filter(Boolean).length))}
+                    {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(remainingFeeInr)}
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 font-medium italic mt-4">
@@ -2165,7 +2335,7 @@ const SpecialCategory = ({ data, onChange, disabled }) => (
   </div>
 );
 
-const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disabled }) => {
+const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disabled, alreadySelected = [], isAddonMode }) => {
   const [search, setSearch] = useState('');
   const [districtFilter, setDistrictFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -2235,7 +2405,10 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
           (c.ins_male_hostel?.toLowerCase() === 'yes' || c.ins_female_hostel?.toLowerCase() === 'yes')
     );
 
-    return matchDistrict && matchType && matchSearch && matchCategory && matchHostel;
+    // Filter out already selected colleges in update mode
+    const isAlreadyChosen = Array.isArray(alreadySelected) && alreadySelected.includes(c.ins_code);
+
+    return matchDistrict && matchType && matchSearch && matchCategory && matchHostel && !isAlreadyChosen;
   });
 
   // Always work with clean array of ins_code strings
@@ -2246,6 +2419,25 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
   const toggleCollege = (ins_code) => {
     if (disabled) return;
     const idx = selectedCodes.indexOf(ins_code);
+
+    if (idx === -1) {
+      // Trying to select
+      if (isAddonMode && alreadySelected.includes(ins_code)) {
+        toast.warning('This college is already part of your application.');
+        return;
+      }
+      if (selectedCodes.length >= 15) {
+        toast.error('Maximum 15 colleges allowed per application.');
+        return;
+      }
+    } else {
+      // Trying to deselect
+      if (isAddonMode && alreadySelected.includes(ins_code)) {
+        // Cannot deselect already submitted colleges in addon mode
+        return;
+      }
+    }
+
     let newCodes;
     if (idx > -1) {
       // Deselect
@@ -2388,6 +2580,8 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
                 {selectedCodes.map((code, idx) => {
                   const c = getCollege(code);
                   if (!c) return null;
+                  const isPreviouslySubmitted = Array.isArray(alreadySelected) && alreadySelected.includes(code);
+
                   return (
                     <div key={code} className="flex items-center gap-3 px-4 py-3 bg-white hover:bg-slate-50 transition-all">
                       <div className="w-7 h-7 bg-blue-600 text-white rounded-full flex items-center justify-center text-[10px] font-black shrink-0">
@@ -2401,7 +2595,7 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
                         <p className="text-xs font-bold text-slate-800 leading-tight truncate">{c.ins_name}</p>
                         <p className="text-[10px] font-bold text-slate-400 mt-0.5">{c.ins_city}</p>
                       </div>
-                      {!disabled && (
+                      {!disabled && !isPreviouslySubmitted && (
                         <div className="flex flex-col gap-0.5 shrink-0">
                           <button type="button" onClick={() => moveUp(idx)} disabled={idx === 0}
                             className="w-5 h-5 flex items-center justify-center text-slate-400 hover:text-blue-600 disabled:opacity-30 transition-colors text-xs font-black">▲</button>
@@ -2409,11 +2603,16 @@ const CollegeChoice = ({ data, onChange, onPrefChange, colleges, master, disable
                             className="w-5 h-5 flex items-center justify-center text-slate-400 hover:text-blue-600 disabled:opacity-30 transition-colors text-xs font-black">▼</button>
                         </div>
                       )}
-                      {!disabled && (
+                      {!disabled && !isPreviouslySubmitted && (
                         <button type="button" onClick={() => toggleCollege(code)}
                           className="w-6 h-6 flex items-center justify-center text-red-400 hover:text-red-600 hover:bg-red-50 rounded transition-all">
                           <Trash2 size={12} />
                         </button>
+                      )}
+                      {isPreviouslySubmitted && (
+                        <div className="bg-slate-100 text-slate-400 px-2 py-1 rounded text-[8px] font-black uppercase tracking-tighter shrink-0">
+                          Fixed
+                        </div>
                       )}
                     </div>
                   );

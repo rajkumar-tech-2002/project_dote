@@ -191,12 +191,15 @@ const generateApplicationPDF = async (student, marks) => {
 
       const prefix = type.toLowerCase();
       doc.rect(70, y, 475, 20).stroke();
+      doc.moveTo(345, y).lineTo(345, y + 20).stroke();
+      doc.moveTo(445, y).lineTo(445, y + 20).stroke();
       doc.font('Times-Bold').fontSize(9);
       doc.text('SUBJECT', 75, y + 5);
       doc.text('OBTAINED', 350, y + 5);
       doc.text('MAX', 450, y + 5);
       y += 20;
 
+      let totalObtained = 0;
       for (let i = 1; i <= 10; i++) {
         const sub = marks[`${prefix}_subject${i}`];
         const mark = marks[`${prefix}_subject${i}_obtained_mark`];
@@ -204,9 +207,12 @@ const generateApplicationPDF = async (student, marks) => {
         if (sub && (mark !== null && mark !== undefined && mark !== '')) {
           y = checkPage(doc, y);
           doc.rect(70, y, 475, 20).stroke();
+          doc.moveTo(345, y).lineTo(345, y + 20).stroke();
+          doc.moveTo(445, y).lineTo(445, y + 20).stroke();
           doc.font('Times-Roman').fontSize(9).text(`${sub}`, 75, y + 5);
           doc.font('Times-Bold').text(`${mark}`, 350, y + 5);
           doc.text(`${max}`, 450, y + 5);
+          totalObtained += Number(mark) || 0;
           y += 20;
         }
       }
@@ -214,7 +220,7 @@ const generateApplicationPDF = async (student, marks) => {
       y += 10;
       y = checkPage(doc, y);
       doc.font('Times-Bold').fontSize(10).text(`OVERALL PERCENTAGE : ${marks[`${prefix}_percentage`] || '—'} %`, 70, y);
-      doc.text(`CUTOFF MARKS : ${marks[`${prefix}_cutoff`] || '—'}`, 350, y);
+      doc.text(`TOTAL MARKS : ${totalObtained || '—'}`, 350, y);
       y += 30;
     }
 
@@ -223,53 +229,75 @@ const generateApplicationPDF = async (student, marks) => {
     doc.font('Times-Bold').fontSize(11).text('COLLEGE CHOICES', 70, y);
     y += 15;
     try {
-      const choices = JSON.parse(student.college_choices || '[]');
-      const filteredChoices = choices.filter(Boolean);
-      
-      let collegeMap = {};
-      if (filteredChoices.length > 0) {
-        const [rows] = await db.query('SELECT ins_code, ins_name FROM institution_master WHERE ins_code IN (?)', [filteredChoices]);
-        rows.forEach(r => collegeMap[r.ins_code] = r.ins_name);
+      let choices = [];
+      const rawChoices = student.college_choices;
+      if (rawChoices) {
+        if (typeof rawChoices === 'string') {
+          if (rawChoices.startsWith('[')) {
+            try {
+              choices = JSON.parse(rawChoices);
+            } catch (e) {
+              choices = rawChoices.split(',').map(c => c.trim().replace(/^["']|["']$/g, ''));
+            }
+          } else {
+            choices = rawChoices.split(',').map(c => c.trim());
+          }
+        } else if (Array.isArray(rawChoices)) {
+          choices = rawChoices;
+        }
       }
+      const filteredChoices = (choices || []).filter(Boolean).map(String);
+      
+      if (filteredChoices.length > 0) {
+        let collegeMap = {};
+        const [rows] = await db.query('SELECT ins_code, ins_name FROM institution_master WHERE ins_code IN (?)', [filteredChoices]);
+        rows.forEach(r => collegeMap[String(r.ins_code)] = r.ins_name);
 
-      filteredChoices.forEach((choice, i) => {
-        y = checkPage(doc, y);
-        const collegeName = collegeMap[choice] || 'N/A';
-        doc.font('Times-Roman').fontSize(10).text(`${i + 1}. ${choice} - ${collegeName}`, 70, y);
+        filteredChoices.forEach((choice, i) => {
+          y = checkPage(doc, y);
+          const collegeName = collegeMap[choice] || 'N/A';
+          doc.font('Times-Roman').fontSize(10).text(`${i + 1}. ${choice} - ${collegeName}`, 70, y);
+          y += 15;
+        });
+      } else {
+        doc.font('Times-Roman').fontSize(10).text('NO COLLEGES SELECTED', 70, y);
         y += 15;
-      });
+      }
     } catch (e) {
-      doc.font('Times-Roman').fontSize(10).text('NOT SELECTED', 70, y);
+      console.error('PDF College Error:', e);
+      doc.font('Times-Roman').fontSize(10).text('ERROR LOADING COLLEGES', 70, y);
+      y += 15;
     }
 
-    // --- Append Uploaded Documents ---
-    const docsToAppend = [
+    // --- Uploaded Documents Summary (Text Only) ---
+    y += 10;
+    y = checkPage(doc, y);
+    doc.font('Times-Bold').fontSize(11).text('UPLOADED DOCUMENTS SUMMARY', 70, y);
+    y += 20;
+
+    const docsToSummary = [
+      { label: 'PHOTO', path: student.photo },
       { label: 'MARKSHEET CERTIFICATE', path: student.marksheet_certificate },
       { label: 'TRANSFER CERTIFICATE', path: student.transfer_certificate },
       { label: 'COMMUNITY CERTIFICATE', path: student.community_certificate },
       { label: 'EXPERIENCE CERTIFICATE', path: student.experience_certificate || student.experinece_certificate }
     ];
 
-    for (const d of docsToAppend) {
-      if (d.path) {
-        const cleanDocPath = d.path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^uploads\//, '');
-        const filePath = path.join(__dirname, '..', 'uploads', cleanDocPath);
-        if (fs.existsSync(filePath)) {
-          try {
-            doc.addPage();
-            doc.font('Times-Bold').fontSize(14).text(d.label, { align: 'center' });
-            doc.moveDown();
-            // Scale image to fit page while maintaining aspect ratio
-            doc.image(filePath, {
-              fit: [500, 650],
-              align: 'center',
-              valign: 'center'
-            });
-          } catch (e) {
-            console.error(`Error appending document ${d.label}:`, e);
-          }
-        }
-      }
+    doc.rect(70, y, 475, (docsToSummary.length * 20) + 20).stroke();
+    doc.moveTo(345, y).lineTo(345, y + (docsToSummary.length * 20) + 20).stroke();
+    
+    doc.font('Times-Bold').fontSize(9);
+    doc.text('DOCUMENT NAME', 75, y + 5);
+    doc.text('STATUS', 350, y + 5);
+    y += 20;
+    doc.moveTo(70, y).lineTo(545, y).stroke();
+
+    for (const d of docsToSummary) {
+      doc.font('Times-Roman').fontSize(9).text(d.label, 75, y + 5);
+      const isUploaded = d.path && d.path.length > 5;
+      doc.font('Times-Bold').fontSize(9).fillColor(isUploaded ? 'green' : 'red').text(isUploaded ? 'UPLOADED' : 'NOT UPLOADED', 350, y + 5).fillColor('black');
+      y += 20;
+      doc.moveTo(70, y).lineTo(545, y).stroke();
     }
 
     addFooter(doc);

@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import MainLayout from '../../components/layout/MainLayout';
 import ApplicationReport from '../../components/ApplicationReport';
-import { FileText, CheckCircle, Download, Clock, MapPin, Phone, Mail, User } from 'lucide-react';
+import { FileText, CheckCircle, Download, Clock, MapPin, Phone, Mail, User, School, ChevronRight } from 'lucide-react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { downloadOfficialPDF } from '../../utils/pdfDownload';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 const formatDate = (dateStr) => {
   if (!dateStr) return '—';
@@ -25,6 +26,8 @@ const resolveDocUrl = (path) => {
 };
 
 const MyApp = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [colleges, setColleges] = useState([]);
@@ -59,6 +62,22 @@ const MyApp = () => {
   const s = data?.student;
   const m = data?.marks;
 
+  // Calculate total paid amount from student_master
+  const totalPaid = s?.payment_amount || 0;
+
+  const paymentHistory = useMemo(() => {
+    if (!s?.payment_id) return [];
+    const ids = String(s.payment_id).split(',');
+    const types = String(s.payment_transaction_type || '').split(',');
+    const dates = String(s.payment_date || '').split(',');
+    
+    return ids.map((id, index) => ({
+      id,
+      type: types[index] || 'Payment',
+      date: dates[index] || '—'
+    }));
+  }, [s?.payment_id, s?.payment_transaction_type, s?.payment_date]);
+
   if (loading) return <MainLayout role="student"><div className="flex items-center justify-center h-64 text-slate-400">Loading application...</div></MainLayout>;
 
   if (!s) return <MainLayout role="student"><div className="flex items-center justify-center h-64 text-slate-500">No application data found.</div></MainLayout>;
@@ -82,7 +101,7 @@ const MyApp = () => {
   })).filter(sub => sub.name && (sub.obtained !== null && sub.obtained !== undefined && sub.obtained !== '')) : [];
 
   const percentage = m ? m[`${prefix}_percentage`] : null;
-  const cutoff = m ? m[`${prefix}_cutoff`] : null;
+  const totalMark = subjects.reduce((sum, sub) => sum + (Number(sub.obtained) || 0), 0);
 
   const pct = Math.round(((data?.completedSteps || 0) / 9) * 100);
 
@@ -145,39 +164,64 @@ const MyApp = () => {
           </div>
         </div>
 
-        <div className="bg-red-50 border border-red-100 p-4 sm:p-6 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-red-100 text-red-600 rounded-xl">
-              <Clock size={20} />
+        <div className="flex flex-col gap-4">
+          <div className="bg-red-50 border border-red-100 p-4 sm:p-6 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-red-100 text-red-600 rounded-xl">
+                <Clock size={20} />
+              </div>
+              <div>
+                <p className="text-red-600 font-bold text-sm sm:text-base">Application photo and documents are available for re-upload or edit</p>
+                <p className="text-red-400 text-xs sm:text-sm font-medium">You can update your submitted documents if needed.</p>
+              </div>
             </div>
-            <div>
-              <p className="text-red-600 font-bold text-sm sm:text-base">Application photo and documents are available for re-upload or edit</p>
-              <p className="text-red-400 text-xs sm:text-sm font-medium">You can update your submitted documents if needed.</p>
-            </div>
+            <button 
+              onClick={() => document.getElementById('documents-section')?.scrollIntoView({ behavior: 'smooth' })}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-white border border-red-200 text-red-600 rounded-xl font-bold hover:bg-red-50 transition-all shadow-sm"
+            >
+              Go to Documents Section
+              <Download size={16} className="rotate-180" />
+            </button>
           </div>
-          <button 
-            onClick={() => document.getElementById('documents-section')?.scrollIntoView({ behavior: 'smooth' })}
-            className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-white border border-red-200 text-red-600 rounded-xl font-bold hover:bg-red-50 transition-all shadow-sm"
-          >
-            Go to Documents Section
-            <Download size={16} className="rotate-180" />
-          </button>
+
+          <div className="bg-blue-50 border border-blue-100 p-4 sm:p-6 rounded-3xl flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-blue-100 text-blue-600 rounded-xl">
+                <School size={20} />
+              </div>
+              <div>
+                <p className="text-blue-600 font-bold text-sm sm:text-base">College preferences are available for update</p>
+                <p className="text-blue-400 text-xs sm:text-sm font-medium">You can add additional colleges to your priority list if needed.</p>
+              </div>
+            </div>
+            <button 
+              onClick={() => navigate('/student/apply', { state: { mode: 'addonCollege' } })}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-white border border-blue-200 text-blue-600 rounded-xl font-bold hover:bg-blue-50 transition-all shadow-sm"
+            >
+              Go to College Selection
+              <ChevronRight size={16} />
+            </button>
+          </div>
         </div>
 
         <div className="bg-linear-to-r from-blue-600 to-indigo-600 rounded-3xl p-1 text-white shadow-xl">
           <div className="bg-[#1e1e1e]/20 backdrop-blur-sm rounded-[22px] p-4 sm:p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 md:gap-8">
             <div className="flex items-center gap-3 sm:gap-6">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/20 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-bold shrink-0">{pct}%</div>
+              <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/20 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-bold shrink-0">
+                {s.application_no ? '100%' : `${pct}%`}
+              </div>
               <div>
                 <h2 className="text-lg sm:text-2xl font-bold">{s.application_no ? 'Application Submitted' : 'Application In Progress'}</h2>
                 <p className="text-blue-100 italic text-sm">{s.application_no ? `Application No: ${s.application_no}` : 'Complete all steps and submit'}</p>
               </div>
             </div>
-            <div className="w-full md:w-auto flex items-center gap-3 bg-white/10 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl border border-white/10">
-              <CheckCircle size={32} className="text-emerald-400" />
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-blue-200">Current Phase</p>
-                <p className="text-xl font-bold">{s.application_no ? 'Under Review' : 'Form Filling'}</p>
+            <div className="flex flex-col sm:flex-row gap-4 w-full md:w-auto">
+              <div className="flex items-center gap-3 bg-white/10 px-4 sm:px-6 py-3 sm:py-4 rounded-2xl border border-white/10">
+                <CheckCircle size={32} className="text-emerald-400" />
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-widest text-blue-200">Current Status</p>
+                  <p className="text-xl font-bold">{s.application_status || 'Draft'}</p>
+                </div>
               </div>
             </div>
           </div>
@@ -223,7 +267,7 @@ const MyApp = () => {
                         <tr className="text-sm bg-blue-50">
                           <td className="px-6 py-4 font-bold text-slate-800">Overall</td>
                           <td className="px-6 py-4 font-bold text-blue-700">{percentage}%</td>
-                          <td className="px-6 py-4 font-bold text-slate-500">Cutoff: {cutoff || '—'}</td>
+                          <td className="px-6 py-4 font-bold text-slate-500">Total Mark: {totalMark || '—'}</td>
                         </tr>
                       )}
                     </tbody>
@@ -252,23 +296,20 @@ const MyApp = () => {
               </div>
             </Section>
 
-            {s.college_choices && (
-              <Section title="College Preferences" icon={<FileText size={20} />}>
-                <div className="space-y-2">
-                  {(JSON.parse(s.college_choices) || []).filter(Boolean).map((code, i) => {
-                    const col = colleges.find(c => String(c.ins_code) === String(code));
-                    return (
-                      <div key={i} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl">
-                        <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">{i + 1}</span>
-                        <span className="font-semibold text-slate-700">
-                          {code} - {col?.ins_name || 'N/A'}
-                        </span>
-                      </div>
-                    );
-                  })}
+            {paymentHistory.length > 0 && (
+              <Section title="Transaction History" icon={<Clock size={20} />}>
+                <div className="space-y-3">
+                  {paymentHistory.map((pay, i) => (
+                    <div key={i} className="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-1">{pay.type}</p>
+                      <p className="text-xs font-bold text-slate-700">{pay.id}</p>
+                      <p className="text-[10px] text-slate-400 mt-1">{pay.date}</p>
+                    </div>
+                  ))}
                 </div>
               </Section>
             )}
+
           </div>
         </div>
         
@@ -285,16 +326,98 @@ const MyApp = () => {
             </div>
           </Section>
         </div>
+
+        {s.college_choices && (
+          <div id="colleges-section" className="mt-8">
+            <Section 
+              title="College Preferences" 
+              icon={<FileText size={20} />}
+              extra={
+                s.application_no && (
+                  <button 
+                    onClick={() => navigate('/student/apply', { state: { mode: 'addonCollege' } })}
+                    className="text-[10px] font-bold uppercase tracking-widest text-blue-600 hover:text-blue-700 bg-blue-50 px-3 py-1 rounded-lg transition-all"
+                  >
+                    Update / Addon College
+                  </button>
+                )
+              }
+            >
+              <div className="space-y-6">
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">All Selected Colleges</p>
+                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {(() => {
+                      let codes = [];
+                      if (s.college_choices) {
+                        if (Array.isArray(s.college_choices)) {
+                          codes = s.college_choices;
+                        } else if (typeof s.college_choices === 'string') {
+                          if (s.college_choices.startsWith('[')) {
+                            try {
+                              codes = JSON.parse(s.college_choices);
+                            } catch (e) {
+                              codes = s.college_choices.split(',').map(c => c.trim().replace(/^["']|["']$/g, ''));
+                            }
+                          } else {
+                            codes = s.college_choices.split(',').map(c => c.trim());
+                          }
+                        }
+                      }
+                      return codes.filter(Boolean).map((code, i, arr) => {
+                        const col = colleges.find(c => String(c.ins_code) === String(code));
+                        const isNew = i >= (arr.length - (location.state?.newCount || 0)); // Highlight if we just added them
+                        return (
+                          <div key={i} className={`flex items-center gap-3 p-4 rounded-2xl border transition-all ${isNew ? 'bg-blue-50 border-blue-200 ring-2 ring-blue-100 shadow-sm' : 'bg-slate-50 border-slate-100'}`}>
+                            <span className={`w-8 h-8 rounded-full text-sm font-bold flex items-center justify-center shrink-0 ${isNew ? 'bg-blue-600 text-white' : 'bg-blue-100 text-blue-700'}`}>{i + 1}</span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">{code}</p>
+                                {isNew && <span className="text-[8px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded-full uppercase tracking-tighter">New</span>}
+                              </div>
+                              <p className="font-bold text-slate-700 truncate text-sm">
+                                {col?.ins_name || 'N/A'}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+
+                {totalPaid > 0 && (
+                  <div className="p-6 bg-emerald-50 border border-emerald-100 rounded-3xl flex flex-col sm:flex-row justify-between items-center gap-6">
+                    <div className="flex items-center gap-4 w-full sm:w-auto">
+                      <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center font-bold text-2xl shadow-sm">₹</div>
+                      <div>
+                        <p className="text-xs font-bold text-emerald-600 uppercase tracking-widest mb-1">Total Amount Paid</p>
+                        <p className="text-3xl font-black text-emerald-900 tracking-tight">₹{Number(totalPaid).toLocaleString('en-IN')}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 px-6 py-3 bg-white/50 backdrop-blur-sm rounded-2xl border border-emerald-100">
+                      <CheckCircle className="text-emerald-500" size={24} />
+                      <span className="text-emerald-700 font-bold">Payment Verified</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Section>
+          </div>
+        )}
       </div>
     </MainLayout>
   );
 };
 
-const Section = ({ title, icon, children }) => (
+const Section = ({ title, icon, children, extra }) => (
   <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
-    <div className="flex items-center gap-3 mb-6">
-      <div className="p-2 bg-slate-50 text-slate-400 rounded-lg">{icon}</div>
-      <h3 className="font-bold text-slate-900">{title}</h3>
+    <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center gap-3">
+        <div className="p-2 bg-slate-50 text-slate-400 rounded-lg">{icon}</div>
+        <h3 className="font-bold text-slate-900">{title}</h3>
+      </div>
+      {extra}
     </div>
     {children}
   </div>
