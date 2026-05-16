@@ -253,13 +253,23 @@ const Student = {
 
       const oldOid = existing.payment_order_id;
       if (oldOid) {
-        const oids = String(oldOid).split(',').map(s => s.trim());
+        const oids = String(oldOid).split(',').map(s => s.trim()).filter(Boolean);
+        // If the order id is already present, only skip when the payment was actually applied
         if (orderId && oids.includes(String(orderId))) {
-          console.log(`⚠️ Order ${orderId} already processed (Idempotency). Skipping update.`);
-          await connection.commit();
-          return appNo;
+          const paymentAlreadyApplied = !!existing.payment_id || existing.application_status === 'Submitted';
+          if (paymentAlreadyApplied) {
+            console.log(`⚠️ Order ${orderId} already processed (Idempotency). Skipping update.`);
+            await connection.commit();
+            return appNo;
+          }
+          // Order was initiated earlier but final payment fields aren't present — continue and do the update,
+          // keep existing order history as-is (do not append duplicate order id)
+          finalOrderId = oldOid;
+        } else if (orderId) {
+          finalOrderId = oldOid ? `${oldOid},${orderId}` : orderId;
         }
-        if (orderId) finalOrderId = `${oldOid},${orderId}`;
+      } else if (orderId) {
+        finalOrderId = orderId;
       }
 
       const oldPid = existing.payment_id;
