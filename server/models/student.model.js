@@ -51,7 +51,11 @@ const Student = {
   },
 
   findByOrderId: async (orderId) => {
-    const [rows] = await db.query('SELECT * FROM student_master WHERE payment_order_id LIKE ?', [`%${orderId}%`]);
+    // Safer lookup for comma-separated values
+    const [rows] = await db.query(
+      'SELECT * FROM student_master WHERE FIND_IN_SET(?, REPLACE(payment_order_id, " ", ""))', 
+      [orderId]
+    );
     return rows[0];
   },
 
@@ -67,10 +71,12 @@ const Student = {
       newOrderId = `${existing.payment_order_id},${orderId}`;
     }
 
+    const formattedDate = new Date().toISOString().split('T')[0];
+
     await db.query(
-      `UPDATE student_master SET payment_order_id = ?, payment_date = NOW() 
+      `UPDATE student_master SET payment_order_id = ?, payment_date = ? 
        WHERE id = ? AND (application_status != 'Submitted' OR application_status IS NULL)`,
-      [newOrderId, id]
+      [newOrderId, formattedDate, id]
     );
   },
 
@@ -196,101 +202,98 @@ const Student = {
   },
 
   submit: async (id, admissionType, paymentId = null, paymentDetails = {}) => {
+    const connection = await db.getConnection();
     try {
-      console.log(`📝 Student.submit called for ID: ${id}, Payment ID: ${paymentId}`);
+      await connection.beginTransaction();
+      console.log(`🚀 [TRANSACTION START] Student.submit for ID: ${id}`);
 
-      const [[existing]] = await db.query(
+      const [[existing]] = await connection.query(
         'SELECT application_no, payment_id, payment_order_id, payment_amount, payment_transaction_type, payment_date FROM student_master WHERE id=?',
         [id]
       );
 
-      let appNo = existing?.application_no;
+      if (!existing) {
+        throw new Error(`Student record not found for ID: ${id}`);
+      }
 
+      const currentYear = new Date().getFullYear();
+      const yearPrefix = `DOTE${currentYear}`;
+
+      let appNo = existing.application_no;
       if (!appNo) {
-        const [lastApp] = await db.query(
-          "SELECT application_no FROM student_master WHERE application_no LIKE 'DOTE2026%' ORDER BY CAST(SUBSTRING(application_no, 9) AS UNSIGNED) DESC LIMIT 1"
+        console.log(`📝 Generating new application number for ${currentYear}...`);
+        // Filter by current year prefix to ensure safe incrementing within the year
+        const [rows] = await connection.query(
+          "SELECT application_no FROM student_master WHERE application_no LIKE ? ORDER BY CAST(SUBSTRING(application_no, 9) AS UNSIGNED) DESC LIMIT 1",
+          [`${yearPrefix}%`]
         );
 
         let nextNum = 1;
-        if (lastApp && lastApp.length > 0) {
-          const lastNo = lastApp[0].application_no;
-          const numPart = lastNo.replace('DOTE2026', '');
+        if (rows && rows.length > 0) {
+          const lastNo = rows[0].application_no;
+          const numPart = lastNo.replace(yearPrefix, '');
           nextNum = parseInt(numPart) + 1;
         }
-        appNo = `DOTE2026${String(nextNum).padStart(5, '0')}`;
+        appNo = `${yearPrefix}${String(nextNum).padStart(5, '0')}`;
+        console.log(`✅ Generated AppNo: ${appNo}`);
+      } else {
+        console.log(`ℹ️ Using existing AppNo: ${appNo}`);
       }
 
       const { orderId, amount } = paymentDetails;
       const transType = 'Initial Payment';
+      const formattedDate = new Date().toISOString().split('T')[0];
 
+      // History tracking
       let finalPaymentId = paymentId;
       let finalOrderId = orderId;
       let finalAmount = parseFloat(amount || 0);
       let finalTransType = transType;
-      let finalPayDate = new Date(); // Current date for initial or append history
+      let finalPayDate = formattedDate;
 
-      if (existing) {
-        const oldPid = existing.payment_id;
-        const oldOid = existing.payment_order_id;
-        const oldAmt = parseFloat(existing.payment_amount || 0);
-        const oldType = existing.payment_transaction_type;
-        const oldDate = existing.payment_date;
-
-        // Idempotency check for orderId
-        if (oldOid && oldOid.split(',').includes(orderId)) {
-          console.log('Payment already processed (idempotency)');
+      const oldOid = existing.payment_order_id;
+      if (oldOid) {
+        const oids = String(oldOid).split(',').map(s => s.trim());
+        if (orderId && oids.includes(String(orderId))) {
+          console.log(`⚠️ Order ${orderId} already processed (Idempotency). Skipping update.`);
+          await connection.commit();
           return appNo;
         }
-
-        if (oldPid && paymentId) finalPaymentId = `${oldPid},${paymentId}`;
-        if (oldOid && orderId) finalOrderId = `${oldOid},${orderId}`;
-        
-        // payment_amount is TOTAL cumulative
-        finalAmount = oldAmt + parseFloat(amount || 0);
-
-        if (oldType) finalTransType = `${oldType},${transType}`;
-        
-        // payment_date history (string format for history)
-        if (oldDate) {
-          try {
-            const formattedNewDate = new Date().toISOString().split('T')[0];
-            // If it's already a string with commas, just append
-            if (typeof oldDate === 'string' && oldDate.includes(',')) {
-              finalPayDate = `${oldDate},${formattedNewDate}`;
-            } else {
-              const d = new Date(oldDate);
-              if (!isNaN(d.getTime())) {
-                const formattedOldDate = d.toISOString().split('T')[0];
-                finalPayDate = formattedOldDate === formattedNewDate ? formattedOldDate : `${formattedOldDate},${formattedNewDate}`;
-              } else {
-                finalPayDate = formattedNewDate;
-              }
-            }
-          } catch (e) {
-            finalPayDate = new Date().toISOString().split('T')[0];
-          }
-        }
+        if (orderId) finalOrderId = `${oldOid},${orderId}`;
       }
 
-      await db.query(
+      const oldPid = existing.payment_id;
+      const oldAmt = parseFloat(existing.payment_amount || 0);
+      const oldType = existing.payment_transaction_type;
+      const oldDate = existing.payment_date;
+
+      if (oldPid && paymentId) finalPaymentId = `${oldPid},${paymentId}`;
+      finalAmount = oldAmt + parseFloat(amount || 0);
+      if (oldType) finalTransType = `${oldType},${transType}`;
+      if (oldDate) finalPayDate = `${oldDate},${formattedDate}`;
+
+      console.log('💾 Updating student_master...');
+      await connection.query(
         'UPDATE student_master SET application_no=?, application_status=?, payment_id=?, payment_order_id=?, payment_amount=?, payment_transaction_type=?, payment_date=? WHERE id=?',
         [appNo, 'Submitted', finalPaymentId || null, finalOrderId || null, finalAmount || 0, finalTransType, finalPayDate, id]
       );
 
-      // Sync application number to mark_details
-      await db.query('UPDATE mark_details SET application_id=? WHERE student_id=?', [appNo, id]);
+      console.log('💾 Syncing mark_details...');
+      try {
+        await connection.query('UPDATE mark_details SET application_id=? WHERE student_id=?', [appNo, id]);
+      } catch (markErr) {
+        console.warn('⚠️ Could not sync mark_details:', markErr.message);
+      }
 
-      // Note: We update payment_date to NOW() for the latest record, 
-      // but if we want history, we should probably have a separate field or append to a string field.
-      // The requirement says: payment_date: 2026-05-14,2026-05-20 (comma separated history).
-      // Let's use a VARCHAR/TEXT field for history if needed, or just update the TIMESTAMP.
-      // MySQL TIMESTAMP doesn't support comma strings. I'll check if I should change the column type.
-      // For now, I'll assume payment_date can store strings if I migrate it to VARCHAR.
-
+      await connection.commit();
+      console.log('🏁 [TRANSACTION COMMIT] Student.submit successful');
       return appNo;
     } catch (err) {
-      console.error('❌ Critical Error in Student.submit:', err);
+      if (connection) await connection.rollback();
+      console.error('❌ [TRANSACTION ROLLBACK] Student.submit error:', err);
       throw err;
+    } finally {
+      if (connection) connection.release();
     }
   },
 
@@ -298,6 +301,7 @@ const Student = {
     const connection = await db.getConnection();
     try {
       await connection.beginTransaction();
+      console.log(`🚀 [TRANSACTION START] Student.appendAddonData for ID: ${id}`);
 
       const [[existing]] = await connection.query(
         'SELECT college_choices, payment_id, payment_order_id, payment_amount, payment_transaction_type, payment_date, application_status FROM student_master WHERE id=?',
@@ -310,9 +314,13 @@ const Student = {
       const { newColleges, paymentId, orderId, amount, transactionType } = data;
 
       // Idempotency check
-      if (existing.payment_order_id && existing.payment_order_id.split(',').includes(orderId)) {
-        await connection.rollback();
-        return;
+      if (existing.payment_order_id) {
+        const oids = String(existing.payment_order_id).split(',').map(s => s.trim());
+        if (orderId && oids.includes(String(orderId))) {
+          console.log(`⚠️ Addon Order ${orderId} already processed (Idempotency). Skipping.`);
+          await connection.commit();
+          return;
+        }
       }
 
       // Max college validation & Append logic
@@ -322,7 +330,7 @@ const Student = {
           const parsed = JSON.parse(existing.college_choices);
           existingChoices = Array.isArray(parsed) ? parsed.filter(Boolean).map(String) : [String(existing.college_choices)];
         } catch (e) {
-          existingChoices = existing.college_choices.split(',').map(s => s.trim()).filter(Boolean).map(String);
+          existingChoices = String(existing.college_choices).split(',').map(s => s.trim()).filter(Boolean).map(String);
         }
       }
       
@@ -332,14 +340,20 @@ const Student = {
       if (combinedChoices.length > 15) throw new Error('Maximum 15 colleges allowed');
 
       const finalColleges = JSON.stringify(combinedChoices);
-      const finalPaymentId = existing.payment_id ? `${existing.payment_id},${paymentId}` : paymentId;
-      const finalOrderId = existing.payment_order_id ? `${existing.payment_order_id},${orderId}` : orderId;
-      const finalAmount = parseFloat(existing.payment_amount || 0) + parseFloat(amount || 0);
-      const finalTransType = existing.payment_transaction_type ? `${existing.payment_transaction_type},${transactionType}` : transactionType;
-      
       const formattedDate = new Date().toISOString().split('T')[0];
-      const finalPayDate = existing.payment_date ? `${existing.payment_date},${formattedDate}` : formattedDate;
 
+      let finalPaymentId = paymentId;
+      let finalOrderId = orderId;
+      let finalAmount = parseFloat(existing.payment_amount || 0) + parseFloat(amount || 0);
+      let finalTransType = transactionType;
+      let finalPayDate = formattedDate;
+
+      if (existing.payment_id && paymentId) finalPaymentId = `${existing.payment_id},${paymentId}`;
+      if (existing.payment_order_id && orderId) finalOrderId = `${existing.payment_order_id},${orderId}`;
+      if (existing.payment_transaction_type) finalTransType = `${existing.payment_transaction_type},${transactionType}`;
+      if (existing.payment_date) finalPayDate = `${existing.payment_date},${formattedDate}`;
+
+      console.log('💾 Updating student_master (Addon)...');
       await connection.query(
         `UPDATE student_master SET 
           college_choices = ?, 
@@ -353,11 +367,13 @@ const Student = {
       );
 
       await connection.commit();
+      console.log('🏁 [TRANSACTION COMMIT] Student.appendAddonData successful');
     } catch (err) {
-      await connection.rollback();
+      if (connection) await connection.rollback();
+      console.error('❌ [TRANSACTION ROLLBACK] Student.appendAddonData error:', err);
       throw err;
     } finally {
-      connection.release();
+      if (connection) connection.release();
     }
   },
 

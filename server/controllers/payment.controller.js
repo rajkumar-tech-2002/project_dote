@@ -50,7 +50,8 @@ function collegeCount(college_choices) {
 async function computeExpectedAmount(student, isAddon = false, addonCount = 0) {
   const base = await getBaseFee(student.community);
   if (isAddon) {
-    return base * (Number(addonCount) || 0);
+    // Standardize addon multiplier to at least 1
+    return base * Math.max(Number(addonCount) || 1, 1);
   }
   const count = collegeCount(student.college_choices);
   return base * count;
@@ -141,14 +142,13 @@ exports.ccavCallback = async (req, res) => {
     console.log('Decrypted response:', decResp);
 
     const data = qs.parse(decResp);
-    console.log('Decrypted response object:', data);
-
-    // Robustly accept multiple possible field names returned by CCAvenue
-    const orderStatus = data.order_status || data.status || data.Order_Status || '';
-    const orderId = data.order_id || data.order_no || data.orderNo || '';
-    const trackingId = data.tracking_id || data.reference_no || data.referenceNo || data.ref_no || '';
-    const studentId = data.merchant_param1 || data.merchant_param_1 || '';
-    const amount = data.amount || data.order_amt || data.order_amount || data.order_amt_val || '';
+    const {
+      order_status: orderStatus,
+      tracking_id: trackingId,
+      merchant_param1: studentId,
+      order_id: orderId,
+      amount,
+    } = data;
 
     // ── Basic validation ──────────────────────────────────────────────────
     if (!orderId || !orderStatus) {
@@ -176,21 +176,6 @@ exports.ccavCallback = async (req, res) => {
       return res.redirect(`${frontendUrl}/student/payment?error=Student record missing`);
     }
 
-    // ── Amount verification against fees_master ───────────────────────────
-    const expectedAmount = await computeExpectedAmount(student);
-    const receivedAmount = parseFloat(amount);
-
-    console.log(
-      `Fee check — community: ${student.community}, expected: ${expectedAmount}, received: ${receivedAmount}`
-    );
-
-    if (receivedAmount < parseFloat(expectedAmount)) {
-      console.error(`Amount underpaid! Expected ${expectedAmount}, got ${receivedAmount}`);
-      return res.redirect(
-        `${frontendUrl}/student/payment-status?status=Failed&error=Amount mismatch detected`
-      );
-    }
-
     // ── Process result ────────────────────────────────────────────────────
     if (orderStatus === 'Success' && trackingId) {
       console.log(`Payment success for student ${studentId}, tracking ${trackingId}`);
@@ -199,36 +184,73 @@ exports.ccavCallback = async (req, res) => {
       const newCollegesStr = data.merchant_param3 || '';
       const newColleges = newCollegesStr.split(',').filter(Boolean);
 
-      if (isAddon) {
-        await Student.appendAddonData(studentId, {
-          newColleges,
-          paymentId: trackingId,
-          orderId,
-          amount: receivedAmount,
-          transactionType: 'Addon College Payment'
-        });
-        
-        return res.redirect(
-          `${frontendUrl}/student/payment-status?status=Success&appNo=${student.application_no}&trackingId=${trackingId}&addon=true&count=${newColleges.length}`
-        );
-      } else {
-        const appNo = await Student.submit(studentId, student.admission_type, trackingId, { orderId, amount: receivedAmount });
-        console.log('Application number assigned:', appNo);
+      // ── Amount verification against fees_master ───────────────────────────
+      const expectedAmount = await computeExpectedAmount(
+        student,
+        isAddon,
+        newColleges.length
+      );
 
-        // Trigger SUCCESS Notifications (Non-blocking)
-        const updatedStudent = await Student.findById(studentId);
-        if (updatedStudent && updatedStudent.mobile) {
-          sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
-            .catch(err => console.error('[SMS Callback Error]', err));
-        }
-        if (updatedStudent && updatedStudent.email) {
-          sendConfirmationEmail(updatedStudent, true)
-            .catch(err => console.error('[Mail Callback Error]', err));
-        }
+      const expected = parseFloat(expectedAmount);
+      const receivedAmount = parseFloat(amount || 0);
 
+      console.log(
+        `💰 Fee check — community: ${student.community}, type: ${isAddon ? 'ADDON' : 'INITIAL'}, expected: ${expected}, received: ${receivedAmount}`
+      );
+
+      // Accept:
+      // ✅ exact amount
+      // ✅ higher amount
+      // Reject:
+      // ❌ lower amount
+      if (receivedAmount < expected) {
+        console.error(`❌ Insufficient amount! Expected minimum ${expected}, got ${receivedAmount}`);
         return res.redirect(
-          `${frontendUrl}/student/payment-status?status=Success&appNo=${appNo}&trackingId=${trackingId}`
+          `${frontendUrl}/student/payment-status?status=Failed&error=Insufficient amount detected`
         );
+      }
+
+      console.log('✅ Payment amount verified successfully');
+
+      // If student is not yet submitted but performing an 'addon' payment, 
+      // we should treat it as a submission if they have no application_no.
+      try {
+        if (isAddon && student.application_no) {
+          await Student.appendAddonData(studentId, {
+            newColleges,
+            paymentId: trackingId,
+            orderId,
+            amount: receivedAmount,
+            transactionType: 'Addon College Payment'
+          });
+          
+          return res.redirect(
+            `${frontendUrl}/student/payment-status?status=Success&appNo=${student.application_no}&trackingId=${trackingId}&addon=true&count=${newColleges.length}`
+          );
+        } else {
+          // Either it's INITIAL payment OR it's an addon payment for a DRAFT application.
+          const appNo = await Student.submit(studentId, student.admission_type, trackingId, { orderId, amount: receivedAmount });
+          console.log('✅ Application number assigned:', appNo);
+
+          // Trigger SUCCESS Notifications (Non-blocking)
+          const updatedStudent = await Student.findById(studentId);
+          if (updatedStudent && updatedStudent.mobile) {
+            sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
+              .catch(err => console.error('[SMS Callback Error]', err));
+          }
+          if (updatedStudent && updatedStudent.email) {
+            sendConfirmationEmail(updatedStudent, true)
+              .catch(err => console.error('[Mail Callback Error]', err));
+          }
+
+          return res.redirect(
+            `${frontendUrl}/student/payment-status?status=Success&appNo=${appNo}&trackingId=${trackingId}`
+          );
+        }
+      } catch (submitErr) {
+        console.error('❌ STUDENT SUBMIT FAILED:', submitErr);
+        console.error(submitErr.stack);
+        return res.redirect(`${frontendUrl}/student/payment?error=Submission failed after payment. Please contact support. Tracking ID: ${trackingId}`);
       }
     }
 
@@ -238,7 +260,8 @@ exports.ccavCallback = async (req, res) => {
       `${frontendUrl}/student/payment-status?status=${orderStatus || 'Failed'}&orderId=${orderId}`
     );
   } catch (err) {
-    console.error('CCAvenue callback error:', err);
+    console.error('❌ CCAvenue callback CRITICAL error:', err);
+    console.error(err.stack);
     return res.redirect(`${frontendUrl}/student/payment?error=Callback processing failed`);
   }
 };
@@ -302,28 +325,27 @@ async function checkOrderStatus(orderId) {
       const amount = statusResult.order_amt || statusResult.amount;
       const studentId = existing.id;
 
-      const expectedAmount = await computeExpectedAmount(existing);
-      const receivedAmount = parseFloat(amount || 0);
+      const isAddon = statusResult.merchant_param2 === 'ADDON';
+      const newCollegesStr = statusResult.merchant_param3 || '';
+      const newColleges = newCollegesStr.split(',').filter(Boolean);
+      const receivedAmount = parseFloat(amount);
+      const expectedAmount = await computeExpectedAmount(existing, isAddon, newColleges.length);
 
-      if (receivedAmount >= parseFloat(expectedAmount) && trackingId) {
-        console.log(`[Order Tracker] Received amount ${receivedAmount} >= expected ${expectedAmount}, proceeding to auto-process.`);
-        const appNo = await Student.submit(studentId, trackingId, { orderId, amount });
-        console.log(`[Order Tracker] Successfully submitted application and auto-resolved drop case. AppNo: ${appNo}`);
+      const expected = parseFloat(expectedAmount);
 
-        const updatedStudent = await Student.findById(studentId);
-        if (updatedStudent && updatedStudent.mobile) {
-          sendApplicationStatusSMS(updatedStudent.mobile, updatedStudent.student_name, 'SUCCESS')
-            .catch(err => console.error('[SMS Auto-Tracker Error]', err));
-        }
-        if (updatedStudent && updatedStudent.email) {
-          sendConfirmationEmail(updatedStudent, true)
-            .catch(err => console.error('[Mail Auto-Tracker Error]', err));
-        }
-
-        statusResult.auto_processed = true;
-      } else {
-        const expectedAmount = await computeExpectedAmount(existing);
-        if (receivedAmount === parseFloat(expectedAmount) && trackingId) {
+      if (receivedAmount >= expected && trackingId) {
+        console.log(`✅ [Order Tracker] Payment amount verified for order ${orderId}`);
+        if (isAddon && existing.application_no) {
+          await Student.appendAddonData(studentId, {
+            newColleges,
+            paymentId: trackingId,
+            orderId,
+            amount: receivedAmount,
+            transactionType: 'Addon College Payment'
+          });
+          statusResult.auto_processed = true;
+        } else {
+          // Regular or Addon-for-draft
           const appNo = await Student.submit(studentId, existing.admission_type, trackingId, { orderId, amount: receivedAmount });
           console.log(`[Order Tracker] Successfully submitted application and auto-resolved drop case. AppNo: ${appNo}`);
 
@@ -339,9 +361,9 @@ async function checkOrderStatus(orderId) {
 
           statusResult.auto_processed = true;
           statusResult.application_no = appNo;
-        } else {
-          console.error(`[Order Tracker] Amount mismatch for dropped order! Expected ${expectedAmount}, Got ${receivedAmount}`);
         }
+      } else {
+        console.error(`[Order Tracker] Insufficient amount or missing trackingId for dropped order! Expected ${expectedAmount}, Got ${receivedAmount}`);
       }
     }
   }
