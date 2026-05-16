@@ -151,22 +151,18 @@ exports.ccavCallback = async (req, res) => {
     const studentId = data.merchant_param1 || data.merchant_param_1 || '';
     const amount = data.amount || data.order_amt || data.order_amount || '';
 
-    // Insert audit row for callback (store raw payload and key fields)
-    let auditId = null;
-    try {
-      const raw = JSON.stringify(data);
-      const studentIdNum = studentId ? Number(studentId) : null;
-      const amountNum = amount ? parseFloat(amount) : null;
-      const paymentMethod = data.payment_mode || data.card_name || null;
-      const [insertRes] = await db.query(
-        `INSERT INTO payment_transactions (student_id, order_id, tracking_id, gateway_status, amount, currency, payment_method, card_name, raw_payload)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [studentIdNum, orderId, trackingId, orderStatus, amountNum, data.currency || null, paymentMethod, data.card_name || null, raw]
+    // ── Idempotency Check #1: payment_transactions (strongest guard) ──────
+    // If we already have a reconciled row for this order, skip entirely.
+    const [existingTxRows] = await db.query(
+      'SELECT id, reconciled, application_no FROM payment_transactions WHERE order_id = ? ORDER BY created_at DESC LIMIT 1',
+      [orderId]
+    );
+    if (existingTxRows.length > 0 && existingTxRows[0].reconciled === 1) {
+      console.log(`✅ Order ${orderId} already reconciled in payment_transactions. Skipping.`);
+      const appNo = existingTxRows[0].application_no;
+      return res.redirect(
+        `${frontendUrl}/student/payment-status?status=Success&appNo=${appNo}&trackingId=${trackingId}`
       );
-      auditId = insertRes && insertRes.insertId ? insertRes.insertId : null;
-      console.log('Inserted payment_transactions id:', auditId);
-    } catch (auditErr) {
-      console.error('Failed to insert payment_transactions audit row:', auditErr);
     }
 
     // ── Basic validation ──────────────────────────────────────────────────
@@ -179,12 +175,12 @@ exports.ccavCallback = async (req, res) => {
       return res.redirect(`${frontendUrl}/student/payment?error=Invalid session parameters`);
     }
 
-    // ── Idempotency: skip if already processed ────────────────────────────
-    const existing = await Student.findByOrderId(orderId);
-    if (existing && existing.application_status === 'Submitted') {
-      console.log(`Duplicate callback for order ${orderId} — already processed`);
+    // ── Idempotency Check #2: student_master application_status ──────────
+    const existingByOrder = await Student.findByOrderId(orderId);
+    if (existingByOrder && existingByOrder.application_status === 'Submitted') {
+      console.log(`✅ Order ${orderId} already submitted (student_master). Skipping.`);
       return res.redirect(
-        `${frontendUrl}/student/payment-status?status=Success&appNo=${existing.application_no}&trackingId=${existing.payment_id}`
+        `${frontendUrl}/student/payment-status?status=Success&appNo=${existingByOrder.application_no}&trackingId=${existingByOrder.payment_id}`
       );
     }
 
@@ -193,6 +189,48 @@ exports.ccavCallback = async (req, res) => {
     if (!student) {
       console.error('Student not found for ID:', studentId);
       return res.redirect(`${frontendUrl}/student/payment?error=Student record missing`);
+    }
+
+    // ── Insert / update audit row in payment_transactions ─────────────────
+    // Uses ON DUPLICATE KEY UPDATE so that a double-callback (server + browser)
+    // never causes a silent INSERT failure — it just updates the existing row.
+    let auditId = existingTxRows.length > 0 ? existingTxRows[0].id : null;
+    try {
+      const raw = JSON.stringify(data);
+      const studentIdNum = studentId ? Number(studentId) : null;
+      const amountNum = amount ? parseFloat(amount) : null;
+      const paymentMethod = data.payment_mode || data.card_name || null;
+
+      if (auditId) {
+        // Row already exists from a prior non-reconciled attempt — update it
+        await db.query(
+          `UPDATE payment_transactions
+           SET gateway_status=?, tracking_id=?, amount=?, payment_method=?, card_name=?, raw_payload=?, updated_at=NOW()
+           WHERE id=?`,
+          [orderStatus, trackingId || null, amountNum, paymentMethod, data.card_name || null, raw, auditId]
+        );
+        console.log('✅ Updated existing payment_transactions row id:', auditId);
+      } else {
+        const [insertRes] = await db.query(
+          `INSERT INTO payment_transactions
+             (student_id, order_id, tracking_id, gateway_status, amount, currency, payment_method, card_name, raw_payload, application_no)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+           ON DUPLICATE KEY UPDATE
+             gateway_status  = VALUES(gateway_status),
+             tracking_id     = COALESCE(VALUES(tracking_id), tracking_id),
+             amount          = COALESCE(VALUES(amount), amount),
+             payment_method  = COALESCE(VALUES(payment_method), payment_method),
+             raw_payload     = VALUES(raw_payload),
+             updated_at      = NOW()`,
+          [studentIdNum, orderId, trackingId || null, orderStatus, amountNum, data.currency || null, paymentMethod, data.card_name || null, raw]
+        );
+        auditId = insertRes && insertRes.insertId ? insertRes.insertId : null;
+        console.log('✅ Inserted payment_transactions id:', auditId);
+      }
+    } catch (auditErr) {
+      // Log full error — sqlMessage gives the exact MySQL error
+      console.error('❌ payment_transactions INSERT/UPDATE failed:', auditErr.code, auditErr.sqlMessage || auditErr.message);
+      // Continue — student submission must NOT be blocked by an audit failure
     }
 
     // ── Process result ────────────────────────────────────────────────────
@@ -225,6 +263,12 @@ exports.ccavCallback = async (req, res) => {
       // ❌ lower amount
       if (receivedAmount < expected) {
         console.error(`❌ Insufficient amount! Expected minimum ${expected}, got ${receivedAmount}`);
+        if (auditId) {
+          await db.query(
+            'UPDATE payment_transactions SET gateway_status=?, updated_at=NOW() WHERE id=?',
+            ['AmountMismatch', auditId]
+          ).catch(e => console.error('Failed to mark AmountMismatch:', e.message));
+        }
         return res.redirect(
           `${frontendUrl}/student/payment-status?status=Failed&error=Insufficient amount detected`
         );
@@ -243,7 +287,15 @@ exports.ccavCallback = async (req, res) => {
             amount: receivedAmount,
             transactionType: 'Addon College Payment'
           });
-          
+
+          // Mark audit row reconciled for addon payment
+          if (auditId) {
+            await db.query(
+              'UPDATE payment_transactions SET reconciled=1, reconciled_at=NOW(), application_no=?, updated_at=NOW() WHERE id=?',
+              [student.application_no, auditId]
+            ).catch(e => console.error('Failed to reconcile audit row (addon):', e.message));
+          }
+
           return res.redirect(
             `${frontendUrl}/student/payment-status?status=Success&appNo=${student.application_no}&trackingId=${trackingId}&addon=true&count=${newColleges.length}`
           );
@@ -252,13 +304,12 @@ exports.ccavCallback = async (req, res) => {
           const appNo = await Student.submit(studentId, student.admission_type, trackingId, { orderId, amount: receivedAmount });
           console.log('✅ Application number assigned:', appNo);
 
-          // Mark audit row as reconciled
-          try {
-            if (auditId) {
-              await db.query('UPDATE payment_transactions SET reconciled=1, reconciled_at=NOW(), student_id=?, application_no=? WHERE id=?', [Number(studentId), appNo, auditId]);
-            }
-          } catch (upErr) {
-            console.error('Failed to mark audit row reconciled:', upErr);
+          // Mark audit row reconciled with final application_no
+          if (auditId) {
+            await db.query(
+              'UPDATE payment_transactions SET reconciled=1, reconciled_at=NOW(), application_no=?, updated_at=NOW() WHERE id=?',
+              [appNo, auditId]
+            ).catch(e => console.error('Failed to reconcile audit row:', e.message));
           }
 
           // Trigger SUCCESS Notifications (Non-blocking)
@@ -279,13 +330,12 @@ exports.ccavCallback = async (req, res) => {
       } catch (submitErr) {
         console.error('❌ STUDENT SUBMIT FAILED:', submitErr);
         console.error(submitErr.stack);
-        // Update audit row with failed reconciliation info
-        try {
-          if (auditId) {
-            await db.query('UPDATE payment_transactions SET gateway_status = ?, reconciled = 0 WHERE id = ?', [orderStatus, auditId]);
-          }
-        } catch (upErr) {
-          console.error('Failed to update audit row after submit failure:', upErr);
+        // Mark audit row as unreconciled so admin can investigate
+        if (auditId) {
+          await db.query(
+            'UPDATE payment_transactions SET reconciled=0, updated_at=NOW() WHERE id=?',
+            [auditId]
+          ).catch(e => console.error('Failed to update audit row after submit failure:', e.message));
         }
         return res.redirect(`${frontendUrl}/student/payment?error=Submission failed after payment. Please contact support. Tracking ID: ${trackingId}`);
       }

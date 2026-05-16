@@ -208,7 +208,7 @@ const Student = {
       console.log(`🚀 [TRANSACTION START] Student.submit for ID: ${id}`);
 
       const [[existing]] = await connection.query(
-        'SELECT application_no, payment_id, payment_order_id, payment_amount, payment_transaction_type, payment_date FROM student_master WHERE id=?',
+        'SELECT application_no, payment_id, payment_order_id, payment_amount, payment_transaction_type, payment_date, application_status FROM student_master WHERE id=?',
         [id]
       );
 
@@ -256,7 +256,18 @@ const Student = {
         const oids = String(oldOid).split(',').map(s => s.trim()).filter(Boolean);
         // If the order id is already present, only skip when the payment was actually applied
         if (orderId && oids.includes(String(orderId))) {
-          const paymentAlreadyApplied = !!existing.payment_id || existing.application_status === 'Submitted';
+          const paymentAlreadyApplied = (
+            (existing.payment_id && String(existing.payment_id).trim() !== '') ||
+            (existing.payment_amount && parseFloat(existing.payment_amount) > 0) ||
+            (existing.payment_transaction_type && String(existing.payment_transaction_type).trim() !== '') ||
+            existing.application_status === 'Submitted'
+          );
+          console.log('🔎 existing payment state:', {
+            payment_id: existing.payment_id,
+            payment_amount: existing.payment_amount,
+            payment_transaction_type: existing.payment_transaction_type,
+            application_status: existing.application_status
+          });
           if (paymentAlreadyApplied) {
             console.log(`⚠️ Order ${orderId} already processed (Idempotency). Skipping update.`);
             await connection.commit();
