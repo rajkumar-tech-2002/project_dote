@@ -92,15 +92,17 @@ const startPaymentReconciliation = () => {
             const jsonData = JSON.parse(decrypted);
             const statusResult = jsonData.Order_Status_Result || jsonData;
 
-            if (statusResult && (statusResult.order_status === 'Successful' || statusResult.order_status === 'Success')) {
+            if (statusResult && (String(statusResult.order_status || '').toLowerCase() === 'successful' || String(statusResult.order_status || '').toLowerCase() === 'success')) {
               console.log(`[CRON] Payment successful for Order: ${orderId}. Reconciling...`);
               const trackingId = statusResult.reference_no || statusResult.tracking_id;
               const amount = statusResult.order_amt || statusResult.amount;
-              
+
               const expectedAmount = await computeExpectedAmount(student);
-              if (parseFloat(amount || 0) === parseFloat(expectedAmount)) {
-                // Finalize submission
-                const appNo = await Student.submit(student.id, trackingId, { orderId, amount });
+              const receivedAmount = parseFloat(amount || 0);
+              // Accept payments >= expected (covers gateway charges)
+              if (receivedAmount >= parseFloat(expectedAmount) && trackingId) {
+                // Finalize submission (ensure correct Student.submit signature)
+                const appNo = await Student.submit(student.id, student.admission_type || student.admissionType || null, trackingId, { orderId, amount: receivedAmount });
                 console.log(`[CRON] Order ${orderId} auto-reconciled. AppNo: ${appNo}`);
 
                 if (student.mobile) {

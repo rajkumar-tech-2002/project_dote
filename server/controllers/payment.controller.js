@@ -141,14 +141,15 @@ exports.ccavCallback = async (req, res) => {
     const decResp = decrypt(encResp, workingKey);
     console.log('Decrypted response:', decResp);
 
-    const data = qs.parse(decResp);
-    const {
-      order_status: orderStatus,
-      tracking_id: trackingId,
-      merchant_param1: studentId,
-      order_id: orderId,
-      amount,
-    } = data;
+    const data = qs.parse(decResp || '');
+    console.log('Decrypted response object:', data);
+
+    // Accept multiple possible field names returned by CCAvenue
+    const orderStatus = data.order_status || data.Order_Status || data.status || '';
+    const orderId = data.order_id || data.order_no || data.orderNo || '';
+    const trackingId = data.tracking_id || data.reference_no || data.referenceNo || data.ref_no || '';
+    const studentId = data.merchant_param1 || data.merchant_param_1 || '';
+    const amount = data.amount || data.order_amt || data.order_amount || '';
 
     // ── Basic validation ──────────────────────────────────────────────────
     if (!orderId || !orderStatus) {
@@ -177,7 +178,8 @@ exports.ccavCallback = async (req, res) => {
     }
 
     // ── Process result ────────────────────────────────────────────────────
-    if (orderStatus === 'Success' && trackingId) {
+    const statusNorm = String(orderStatus || '').toLowerCase();
+    if ((statusNorm === 'success' || statusNorm === 'successful') && trackingId) {
       console.log(`Payment success for student ${studentId}, tracking ${trackingId}`);
 
       const isAddon = data.merchant_param2 === 'ADDON';
