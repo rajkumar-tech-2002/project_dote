@@ -175,21 +175,6 @@ exports.ccavCallback = async (req, res) => {
       return res.redirect(`${frontendUrl}/student/payment?error=Student record missing`);
     }
 
-    // ── Amount verification against fees_master ───────────────────────────
-    const expectedAmount = await computeExpectedAmount(student);
-    const receivedAmount = parseFloat(amount);
-
-    console.log(
-      `Fee check — community: ${student.community}, expected: ${expectedAmount}, received: ${receivedAmount}`
-    );
-
-    if (receivedAmount !== parseFloat(expectedAmount)) {
-      console.error(`Amount mismatch! Expected ${expectedAmount}, got ${receivedAmount}`);
-      return res.redirect(
-        `${frontendUrl}/student/payment-status?status=Failed&error=Amount mismatch detected`
-      );
-    }
-
     // ── Process result ────────────────────────────────────────────────────
     if (orderStatus === 'Success' && trackingId) {
       console.log(`Payment success for student ${studentId}, tracking ${trackingId}`);
@@ -198,7 +183,26 @@ exports.ccavCallback = async (req, res) => {
       const newCollegesStr = data.merchant_param3 || '';
       const newColleges = newCollegesStr.split(',').filter(Boolean);
 
-      if (isAddon) {
+      // ── Amount verification against fees_master ───────────────────────────
+      // We must use the addon parameters if it was an addon payment
+      const expectedAmount = await computeExpectedAmount(student, isAddon, newColleges.length);
+      const receivedAmount = parseFloat(amount);
+
+      console.log(
+        `Fee check — community: ${student.community}, type: ${isAddon ? 'ADDON' : 'INITIAL'}, expected: ${expectedAmount}, received: ${receivedAmount}`
+      );
+
+      if (receivedAmount < parseFloat(expectedAmount)) {
+        console.error(`Insufficient amount! Expected ${expectedAmount}, got ${receivedAmount}`);
+        return res.redirect(
+          `${frontendUrl}/student/payment-status?status=Failed&error=Insufficient amount detected`
+        );
+      }
+
+      // If student is not yet submitted but performing an 'addon' payment, 
+      // we should treat it as a submission if they have no application_no.
+      // This covers the case where a user clicks "Go to College Selection" from Draft state.
+      if (isAddon && student.application_no) {
         await Student.appendAddonData(studentId, {
           newColleges,
           paymentId: trackingId,
@@ -211,6 +215,8 @@ exports.ccavCallback = async (req, res) => {
           `${frontendUrl}/student/payment-status?status=Success&appNo=${student.application_no}&trackingId=${trackingId}&addon=true&count=${newColleges.length}`
         );
       } else {
+        // Either it's INITIAL payment OR it's an addon payment for a DRAFT application.
+        // In both cases, we must call Student.submit to assign appNo and set status to 'Submitted'.
         const appNo = await Student.submit(studentId, student.admission_type, trackingId, { orderId, amount: receivedAmount });
         console.log('Application number assigned:', appNo);
 
@@ -304,19 +310,21 @@ async function checkOrderStatus(orderId) {
       const isAddon = statusResult.merchant_param2 === 'ADDON';
       const newCollegesStr = statusResult.merchant_param3 || '';
       const newColleges = newCollegesStr.split(',').filter(Boolean);
+      const receivedAmount = parseFloat(amount);
+      const expectedAmount = await computeExpectedAmount(existing, isAddon, newColleges.length);
 
-      if (isAddon) {
-        await Student.appendAddonData(studentId, {
-          newColleges,
-          paymentId: trackingId,
-          orderId,
-          amount: receivedAmount,
-          transactionType: 'Addon College Payment'
-        });
-        statusResult.auto_processed = true;
-      } else {
-        const expectedAmount = await computeExpectedAmount(existing);
-        if (receivedAmount === parseFloat(expectedAmount) && trackingId) {
+      if (receivedAmount >= parseFloat(expectedAmount) && trackingId) {
+        if (isAddon && existing.application_no) {
+          await Student.appendAddonData(studentId, {
+            newColleges,
+            paymentId: trackingId,
+            orderId,
+            amount: receivedAmount,
+            transactionType: 'Addon College Payment'
+          });
+          statusResult.auto_processed = true;
+        } else {
+          // Regular or Addon-for-draft
           const appNo = await Student.submit(studentId, existing.admission_type, trackingId, { orderId, amount: receivedAmount });
           console.log(`[Order Tracker] Successfully submitted application and auto-resolved drop case. AppNo: ${appNo}`);
 
@@ -332,9 +340,9 @@ async function checkOrderStatus(orderId) {
 
           statusResult.auto_processed = true;
           statusResult.application_no = appNo;
-        } else {
-          console.error(`[Order Tracker] Amount mismatch for dropped order! Expected ${expectedAmount}, Got ${receivedAmount}`);
         }
+      } else {
+        console.error(`[Order Tracker] Insufficient amount or missing trackingId for dropped order! Expected ${expectedAmount}, Got ${receivedAmount}`);
       }
     }
   }

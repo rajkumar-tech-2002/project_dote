@@ -747,7 +747,7 @@ const ApplicationForm = () => {
   };
 
   useEffect(() => {
-    if ((isUpdateMode || isAddonMode) && isSubmitted) {
+    if (isUpdateMode || (isAddonMode && isSubmitted)) {
       setCurrentStep(7);
     }
   }, [isSubmitted, isUpdateMode, isAddonMode]);

@@ -195,7 +195,7 @@ const MyApp = () => {
               </div>
             </div>
             <button 
-              onClick={() => navigate('/student/apply', { state: { mode: 'addonCollege' } })}
+              onClick={() => navigate('/student/apply', { state: { mode: s.application_no ? 'addonCollege' : 'updateCollege' } })}
               className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 bg-white border border-blue-200 text-blue-600 rounded-xl font-bold hover:bg-blue-50 transition-all shadow-sm"
             >
               Go to College Selection
