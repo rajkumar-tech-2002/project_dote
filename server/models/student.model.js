@@ -51,32 +51,26 @@ const Student = {
   },
 
   findByOrderId: async (orderId) => {
-    // Safer lookup for comma-separated values
+    // Now payment_order_id stores only the latest value (no comma-separated)
     const [rows] = await db.query(
-      'SELECT * FROM student_master WHERE FIND_IN_SET(?, REPLACE(payment_order_id, " ", ""))', 
+      'SELECT * FROM student_master WHERE payment_order_id = ?', 
       [orderId]
     );
     return rows[0];
   },
 
   updatePaymentInitiation: async (id, orderId) => {
-    // Note: We use payment_order_id as a comma-separated field now, 
-    // but for initial payment initiation, we might just set it if it's empty or append.
-    // However, the requirement says append history.
+    // Overwrite payment_order_id with the latest orderId (no appending).
+    // Idempotency: if this exact orderId is already set, skip.
     const [[existing]] = await db.query('SELECT payment_order_id FROM student_master WHERE id = ?', [id]);
-    let newOrderId = orderId;
-    if (existing && existing.payment_order_id) {
-      // If orderId already exists in history, don't append (idempotency)
-      if (existing.payment_order_id.split(',').includes(orderId)) return;
-      newOrderId = `${existing.payment_order_id},${orderId}`;
-    }
+    if (existing && existing.payment_order_id === orderId) return;
 
     const formattedDate = new Date().toISOString().split('T')[0];
 
     await db.query(
       `UPDATE student_master SET payment_order_id = ?, payment_date = ? 
        WHERE id = ? AND (application_status != 'Submitted' OR application_status IS NULL)`,
-      [newOrderId, formattedDate, id]
+      [orderId, formattedDate, id]
     );
   },
 
@@ -252,47 +246,23 @@ const Student = {
 
       const { orderId, amount } = paymentDetails;
       const transType = 'Initial Payment';
-      const formattedDate = new Date().toISOString().split('T')[0];
+      const formattedDate = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
-      // History tracking
+      // Overwrite payment_id, payment_order_id, payment_date with LATEST values.
+      // Only payment_amount is cumulative.
       let finalPaymentId = paymentId;
       let finalOrderId = orderId;
-      let finalAmount = parseFloat(amount || 0);
+      const oldAmt = parseFloat(existing.payment_amount || 0);
+      let finalAmount = oldAmt + parseFloat(amount || 0);
       let finalTransType = transType;
       let finalPayDate = formattedDate;
 
-      const oldOid = existing.payment_order_id;
-      if (oldOid) {
-        const oids = String(oldOid).split(',').map(s => s.trim()).filter(Boolean);
-        if (orderId && oids.includes(String(orderId))) {
-          // The ONLY reliable completion gate is application_status = 'Submitted'.
-          // Checking payment_id / payment_amount / payment_transaction_type causes false
-          // positives when a prior abandoned attempt left those fields partially filled.
-          if (existing.application_status === 'Submitted') {
-            console.log(`⚠️ Order ${orderId} — application already Submitted. Skipping update.`);
-            await connection.commit();
-            return appNo;
-          }
-          // Order was initiated earlier but not yet submitted — continue with the update.
-          // Keep existing order history, do not append duplicate order id.
-          console.log(`ℹ️ Order ${orderId} found in payment_order_id but not yet Submitted. Proceeding with update.`);
-          finalOrderId = oldOid;
-        } else if (orderId) {
-          finalOrderId = oldOid ? `${oldOid},${orderId}` : orderId;
-        }
-      } else if (orderId) {
-        finalOrderId = orderId;
+      // Idempotency: if already Submitted with THIS orderId, skip
+      if (existing.application_status === 'Submitted' && existing.payment_order_id === orderId) {
+        console.log(`⚠️ Order ${orderId} — application already Submitted. Skipping update.`);
+        await connection.commit();
+        return appNo;
       }
-
-      const oldPid = existing.payment_id;
-      const oldAmt = parseFloat(existing.payment_amount || 0);
-      const oldType = existing.payment_transaction_type;
-      const oldDate = existing.payment_date;
-
-      if (oldPid && paymentId) finalPaymentId = `${oldPid},${paymentId}`;
-      finalAmount = oldAmt + parseFloat(amount || 0);
-      if (oldType) finalTransType = `${oldType},${transType}`;
-      if (oldDate) finalPayDate = `${oldDate},${formattedDate}`;
 
       // ── Diagnostic: log exactly what will be written
       console.log(`💾 [submit] Writing to student_master:`, {
@@ -373,14 +343,11 @@ const Student = {
 
       const { newColleges, paymentId, orderId, amount, transactionType } = data;
 
-      // Idempotency check
-      if (existing.payment_order_id) {
-        const oids = String(existing.payment_order_id).split(',').map(s => s.trim());
-        if (orderId && oids.includes(String(orderId))) {
-          console.log(`⚠️ Addon Order ${orderId} already processed (Idempotency). Skipping.`);
-          await connection.commit();
-          return;
-        }
+      // Idempotency check — if this exact orderId is already the current one, skip
+      if (existing.payment_order_id && existing.payment_order_id === orderId) {
+        console.log(`⚠️ Addon Order ${orderId} already processed (Idempotency). Skipping.`);
+        await connection.commit();
+        return;
       }
 
       // Max college validation & Append logic
@@ -400,18 +367,15 @@ const Student = {
       if (combinedChoices.length > 15) throw new Error('Maximum 15 colleges allowed');
 
       const finalColleges = JSON.stringify(combinedChoices);
-      const formattedDate = new Date().toISOString().split('T')[0];
+      const formattedDate = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
-      let finalPaymentId = paymentId;
-      let finalOrderId = orderId;
-      let finalAmount = parseFloat(existing.payment_amount || 0) + parseFloat(amount || 0);
-      let finalTransType = transactionType;
-      let finalPayDate = formattedDate;
-
-      if (existing.payment_id && paymentId) finalPaymentId = `${existing.payment_id},${paymentId}`;
-      if (existing.payment_order_id && orderId) finalOrderId = `${existing.payment_order_id},${orderId}`;
-      if (existing.payment_transaction_type) finalTransType = `${existing.payment_transaction_type},${transactionType}`;
-      if (existing.payment_date) finalPayDate = `${existing.payment_date},${formattedDate}`;
+      // Overwrite payment_id, payment_order_id, payment_date with LATEST values.
+      // Only payment_amount is cumulative.
+      const finalPaymentId = paymentId;
+      const finalOrderId = orderId;
+      const finalAmount = parseFloat(existing.payment_amount || 0) + parseFloat(amount || 0);
+      const finalTransType = transactionType;
+      const finalPayDate = formattedDate;
 
       console.log('💾 Updating student_master (Addon)...');
       await connection.query(

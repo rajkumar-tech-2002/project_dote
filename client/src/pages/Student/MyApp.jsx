@@ -67,15 +67,12 @@ const MyApp = () => {
 
   const paymentHistory = useMemo(() => {
     if (!s?.payment_id) return [];
-    const ids = String(s.payment_id).split(',');
-    const types = String(s.payment_transaction_type || '').split(',');
-    const dates = String(s.payment_date || '').split(',');
-    
-    return ids.map((id, index) => ({
-      id,
-      type: types[index] || 'Payment',
-      date: dates[index] || '—'
-    }));
+    // Payment fields now store only the latest single value
+    return [{
+      id: s.payment_id,
+      type: s.payment_transaction_type || 'Payment',
+      date: s.payment_date || '—'
+    }];
   }, [s?.payment_id, s?.payment_transaction_type, s?.payment_date]);
 
   if (loading) return <MainLayout role="student"><div className="flex items-center justify-center h-64 text-slate-400">Loading application...</div></MainLayout>;

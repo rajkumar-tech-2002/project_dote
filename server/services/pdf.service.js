@@ -18,6 +18,23 @@ const formatDate = (dateStr) => {
 };
 
 /**
+ * Helper to format datetime strings
+ */
+const formatDateTime = (dateStr) => {
+  if (!dateStr) return '—';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleString('en-GB', {
+      day: '2-digit', month: '2-digit', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    }).replace(/\//g, '-');
+  } catch (e) {
+    return dateStr;
+  }
+};
+
+/**
  * Helper to add footer to all pages
  */
 const addFooter = (doc) => {
@@ -58,7 +75,80 @@ const drawRow = (doc, label, value, y) => {
 };
 
 /**
- * Generate Application Form PDF
+ * Draw a table section header
+ */
+const drawSectionHeader = (doc, title, y, colSpan = 475) => {
+  y = checkPage(doc, y, 700);
+  doc.rect(70, y, colSpan, 20).fillAndStroke('#f8f8f8', 'black');
+  doc.fillColor('black').font('Times-Bold').fontSize(10).text(title, 75, y + 5, { width: colSpan - 10 });
+  return y + 20;
+};
+
+/**
+ * Draw a 2-column data row in a table
+ */
+const drawTableRow2 = (doc, label, value, y, labelW = 237, valueW = 238) => {
+  const totalW = labelW + valueW;
+  const h = 18;
+  y = checkPage(doc, y);
+  doc.rect(70, y, labelW, h).stroke();
+  doc.rect(70 + labelW, y, valueW, h).stroke();
+  doc.font('Times-Italic').fontSize(8).fillColor('#444').text(label, 75, y + 5, { width: labelW - 10 });
+  doc.font('Times-Bold').fontSize(8).fillColor('black').text(String(value || '—').toUpperCase(), 75 + labelW, y + 5, { width: valueW - 10 });
+  return y + h;
+};
+
+/**
+ * Draw a 3-column data row
+ */
+const drawTableRow3 = (doc, c1, c2, c3, y, isHeader = false) => {
+  const w1 = 159, w2 = 158, w3 = 158;
+  const h = isHeader ? 18 : 18;
+  y = checkPage(doc, y);
+  doc.rect(70, y, w1, h).stroke();
+  doc.rect(70 + w1, y, w2, h).stroke();
+  doc.rect(70 + w1 + w2, y, w3, h).stroke();
+  const font = isHeader ? 'Times-Italic' : 'Times-Bold';
+  const sz = isHeader ? 8 : 8;
+  doc.font(font).fontSize(sz).fillColor('black');
+  doc.text(String(c1 || '—').toUpperCase(), 75, y + 5, { width: w1 - 10 });
+  doc.text(String(c2 || '—').toUpperCase(), 75 + w1, y + 5, { width: w2 - 10 });
+  doc.text(String(c3 || '—').toUpperCase(), 75 + w1 + w2, y + 5, { width: w3 - 10 });
+  return y + h;
+};
+
+/**
+ * Parse study details from comma-separated fields
+ */
+const parseStudyDetails = (student) => {
+  if (!student.standard_studied) return [];
+  const standards = student.standard_studied.split(',');
+  const schools = (student.standard_school_name || '').split(',');
+  const years = (student.standard_yop || '').split(',');
+  const districts = (student.standard_district || '').split(',');
+  const states = (student.standard_state || '').split(',');
+
+  return standards.map((std, i) => ({
+    standard: std.trim(),
+    school: (schools[i] || '').trim(),
+    year: (years[i] || '').trim(),
+    district: (districts[i] || '').trim(),
+    state: (states[i] || '').trim()
+  }));
+};
+
+/**
+ * Get qualifying type from marks
+ */
+const getQualifyingType = (marks) => {
+  if (!marks) return 'sslc';
+  if (marks.iti === 'Yes' || marks.iti === 'yes') return 'iti';
+  if (marks.hsc === 'Yes' || marks.hsc === 'yes') return 'hsc';
+  return 'sslc';
+};
+
+/**
+ * Generate Application Form PDF — Matches Admin/College ApplicationReport format
  */
 const generateApplicationPDF = async (student, marks) => {
   return new Promise(async (resolve, reject) => {
@@ -83,14 +173,14 @@ const generateApplicationPDF = async (student, marks) => {
     doc.fontSize(11).font('Times-Bold').text(`${student.application_no || '—'}`, 455, 115, { underline: true });
     doc.moveTo(50, 140).lineTo(545, 140).lineWidth(1.5).stroke();
 
-    // --- Details ---
+    // --- Personal Details ---
     let y = 165;
     y = drawRow(doc, 'CANDIDATE NAME', student.student_name, y);
     y = drawRow(doc, "FATHER'S/GUARDIAN'S NAME", student.father_name, y);
     y = drawRow(doc, 'MOTHER NAME', student.mother_name, y);
     y = drawRow(doc, 'MOTHER TONGUE', student.mother_tongue, y);
     y = drawRow(doc, 'PARENT/GUARDIAN OCCUPATION', student.parent_occupation, y);
-    y = drawRow(doc, 'PARENT/GUARDIAN ANNUAL INCOME', student.parent_annual_income, y);
+    y = drawRow(doc, 'PARENT/GUARDIAN ANNUAL INCOME', student.parent_annual_income ? `LESS THAN ${student.parent_annual_income}` : '', y);
     y = drawRow(doc, 'DATE OF BIRTH', student.dob, y);
     y = drawRow(doc, 'AGE', student.age, y);
     y = drawRow(doc, 'GENDER', student.gender, y);
@@ -101,7 +191,7 @@ const generateApplicationPDF = async (student, marks) => {
     y = drawRow(doc, 'COMMUNITY', student.community, y);
     y = drawRow(doc, 'CASTE', student.caste, y);
     y = drawRow(doc, 'COMMUNICATION ADDRESS', student.communication_address, y);
-    y = drawRow(doc, 'PERMANENT ADDRESS', student.permanent_address, y);
+    y = drawRow(doc, 'PERMANENT ADDRESS', student.permanent_address || student.communication_address, y);
     y = drawRow(doc, 'MOBILE NO', student.mobile, y);
     y = drawRow(doc, 'ALTERNATIVE MOBILE NO', student.alt_mobile, y);
     y = drawRow(doc, 'EMAIL ID', student.email, y);
@@ -116,7 +206,6 @@ const generateApplicationPDF = async (student, marks) => {
 
     let photoPath = null;
     if (student.photo) {
-      // Clean path: remove leading slashes and redundant 'uploads/' segments
       const cleanRelativePath = student.photo.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^uploads\//, '');
       photoPath = path.join(__dirname, '..', 'uploads', cleanRelativePath);
       
@@ -141,102 +230,143 @@ const generateApplicationPDF = async (student, marks) => {
       doc.fontSize(8).text('Photo Not Found', photoX + 15, photoY + 50);
     }
 
-    // --- Special Reservation Table ---
+    // ── SPECIAL RESERVATION TABLE ──
     y += 15;
-    y = checkPage(doc, y);
-    doc.font('Times-Bold').fontSize(10).text('SPECIAL RESERVATION', 70, y);
-    y += 15;
+    y = drawSectionHeader(doc, 'SPECIAL RESERVATION', y);
+    y = drawTableRow3(doc, 'Differently Abled', 'Eminent Sports Person', 'Ex-Servicemen', y, true);
+    y = drawTableRow3(doc, student.differently_abled || 'NO', student.eminent_sports || 'NO', student.ex_servicemen || 'NO', y);
 
-    const colWidth = 160;
-    doc.rect(70, y, colWidth * 3, 40).stroke();
-    doc.moveTo(70 + colWidth, y).lineTo(70 + colWidth, y + 40).stroke();
-    doc.moveTo(70 + colWidth * 2, y).lineTo(70 + colWidth * 2, y + 40).stroke();
-    doc.moveTo(70, y + 20).lineTo(70 + colWidth * 3, y + 20).stroke();
+    // ── CIVIC INFORMATION TABLE ──
+    y += 10;
+    y = drawSectionHeader(doc, 'CIVIC INFORMATION', y);
+    y = drawTableRow3(doc, 'Mother Tongue', 'Medium Of Instruction', 'Parent Occupation', y, true);
+    y = drawTableRow3(doc, student.mother_tongue, student.medium_of_instruction, student.parent_occupation, y);
+    y = drawTableRow3(doc, 'Civic Native', 'Civic School', 'Nativity', y, true);
+    y = drawTableRow3(doc, student.civic_native, student.civic_school_type, student.nativity, y);
 
-    doc.font('Times-Roman').fontSize(8);
-    doc.text('Differently Abled', 75, y + 5);
-    doc.text('Eminent Sports Person', 75 + colWidth, y + 5);
-    doc.text('Ex-Servicemen', 75 + colWidth * 2, y + 5);
+    // ── DETAILS OF INSTITUTE LAST STUDIED ──
+    y += 10;
+    y = drawSectionHeader(doc, 'DETAILS OF INSTITUTE LAST STUDIED', y);
+    y = drawTableRow2(doc, 'Name of the Institute', student.last_institution_name, y);
+    y = drawTableRow2(doc, 'District', student.last_institution_district, y);
+    y = drawTableRow2(doc, 'Register No.', student.last_institution_register_no, y);
+    y = drawTableRow2(doc, 'EMIS No.', student.last_institution_emis_no, y);
+    y = drawTableRow2(doc, 'Board', student.last_institution_board, y);
 
-    doc.font('Times-Bold').fontSize(9);
-    doc.text(String(student.differently_abled || 'NO').toUpperCase(), 75, y + 25);
-    doc.text(String(student.eminent_sports || 'NO').toUpperCase(), 75 + colWidth, y + 25);
-    doc.text(String(student.ex_servicemen || 'NO').toUpperCase(), 75 + colWidth * 2, y + 25);
+    // ── STUDY DETAILS ──
+    const studyDetails = parseStudyDetails(student);
+    if (studyDetails.length > 0) {
+      y += 10;
+      y = drawSectionHeader(doc, 'STUDY DETAILS', y);
+      // Header row
+      y = checkPage(doc, y);
+      const sw = [80, 155, 80, 80, 80];
+      const sheaders = ['STANDARD', 'SCHOOL NAME', 'YEAR', 'DISTRICT', 'STATE'];
+      let sx = 70;
+      for (let i = 0; i < 5; i++) {
+        doc.rect(sx, y, sw[i], 18).stroke();
+        doc.font('Times-Bold').fontSize(7).text(sheaders[i], sx + 3, y + 5, { width: sw[i] - 6 });
+        sx += sw[i];
+      }
+      y += 18;
 
-    y += 55;
+      for (const edu of studyDetails) {
+        y = checkPage(doc, y);
+        sx = 70;
+        const vals = [edu.standard, edu.school, edu.year, edu.district, edu.state];
+        for (let i = 0; i < 5; i++) {
+          doc.rect(sx, y, sw[i], 18).stroke();
+          doc.font('Times-Roman').fontSize(7).text(String(vals[i] || '—').toUpperCase(), sx + 3, y + 5, { width: sw[i] - 6 });
+          sx += sw[i];
+        }
+        y += 18;
+      }
+    }
 
-    // --- Academic Section ---
-    y = checkPage(doc, y);
-    doc.moveTo(50, y).lineTo(545, y).lineWidth(1).stroke();
-    y += 15;
-    doc.font('Times-Bold').fontSize(11).text('ACADEMIC DETAILS', 70, y);
-    y += 20;
-
-    y = drawRow(doc, 'LAST INSTITUTION NAME', student.last_institution_name, y);
-    y = drawRow(doc, 'LAST INSTITUTION BOARD', student.last_institution_board, y);
-    y = drawRow(doc, 'REGISTER NO', student.last_institution_register_no, y);
-    y = drawRow(doc, 'MEDIUM OF INSTRUCTION', student.medium_of_instruction, y);
-    y += 15;
-
-    // --- Marks Table ---
+    // ── MARKS OBTAINED IN QUALIFYING EXAMINATION ──
     doc.addPage();
-    y = 50; 
-    doc.font('Times-Bold').fontSize(11).text('QUALIFYING MARKS', 70, y);
-    y += 20;
+    y = 50;
+    const qType = getQualifyingType(marks);
+    const qPrefix = qType.toLowerCase();
+
+    y = drawSectionHeader(doc, `MARKS OBTAINED IN QUALIFYING EXAMINATION (${qType.toUpperCase()})`, y);
 
     if (marks) {
-      const type = (marks.iti === 'Yes' || marks.iti === 'yes') ? 'ITI' : ((marks.hsc === 'Yes' || marks.hsc === 'yes') ? 'HSC' : 'SSLC');
-      doc.font('Times-Bold').fontSize(10).text(`QUALIFYING EXAMINATION : ${type}`, 70, y);
-      y += 20;
-
-      const prefix = type.toLowerCase();
-      doc.rect(70, y, 475, 20).stroke();
-      doc.moveTo(345, y).lineTo(345, y + 20).stroke();
-      doc.moveTo(445, y).lineTo(445, y + 20).stroke();
+      // Header
+      y = checkPage(doc, y);
+      doc.rect(70, y, 275, 20).stroke();
+      doc.rect(345, y, 100, 20).stroke();
+      doc.rect(445, y, 100, 20).stroke();
       doc.font('Times-Bold').fontSize(9);
       doc.text('SUBJECT', 75, y + 5);
-      doc.text('OBTAINED', 350, y + 5);
-      doc.text('MAX', 450, y + 5);
+      doc.text('MARKS OBTAINED', 350, y + 5);
+      doc.text('MAXIMUM MARKS', 450, y + 5);
       y += 20;
 
       let totalObtained = 0;
+      let totalMax = 0;
       for (let i = 1; i <= 10; i++) {
-        const sub = marks[`${prefix}_subject${i}`];
-        const mark = marks[`${prefix}_subject${i}_obtained_mark`];
-        const max = marks[`${prefix}_subject${i}_max_mark`] || '100';
+        const sub = marks[`${qPrefix}_subject${i}`];
+        const mark = marks[`${qPrefix}_subject${i}_obtained_mark`];
+        const max = marks[`${qPrefix}_subject${i}_max_mark`] || '100';
         if (sub && (mark !== null && mark !== undefined && mark !== '')) {
           y = checkPage(doc, y);
-          doc.rect(70, y, 475, 20).stroke();
-          doc.moveTo(345, y).lineTo(345, y + 20).stroke();
-          doc.moveTo(445, y).lineTo(445, y + 20).stroke();
-          doc.font('Times-Roman').fontSize(9).text(`${sub}`, 75, y + 5);
-          doc.font('Times-Bold').text(`${mark}`, 350, y + 5);
-          doc.text(`${max}`, 450, y + 5);
+          doc.rect(70, y, 275, 20).stroke();
+          doc.rect(345, y, 100, 20).stroke();
+          doc.rect(445, y, 100, 20).stroke();
+          doc.font('Times-Roman').fontSize(9).text(`${sub}`, 75, y + 5, { width: 265 });
+          doc.font('Times-Bold').text(`${mark}`, 355, y + 5);
+          doc.text(`${max}`, 455, y + 5);
           totalObtained += Number(mark) || 0;
+          totalMax += Number(max) || 0;
           y += 20;
         }
       }
 
-      y += 10;
+      // Grand Total row
       y = checkPage(doc, y);
-      doc.font('Times-Bold').fontSize(10).text(`OVERALL PERCENTAGE : ${marks[`${prefix}_percentage`] || '—'} %`, 70, y);
-      doc.text(`TOTAL MARKS : ${totalObtained || '—'}`, 350, y);
-      y += 30;
+      doc.rect(70, y, 275, 20).fillAndStroke('#f0f0f0', 'black');
+      doc.rect(345, y, 100, 20).fillAndStroke('#f0f0f0', 'black');
+      doc.rect(445, y, 100, 20).fillAndStroke('#f0f0f0', 'black');
+      doc.fillColor('black').font('Times-Bold').fontSize(9);
+      doc.text('GRAND TOTAL', 75, y + 5);
+      doc.text(`${marks[`${qPrefix}_total_obtained_mark`] || totalObtained || '0'}`, 355, y + 5);
+      doc.text(`${marks[`${qPrefix}_total_mark`] || totalMax || '0'}`, 455, y + 5);
+      y += 25;
+
+      // Percentage
+      const pct = marks[`${qPrefix}_percentage`];
+      if (pct) {
+        y = checkPage(doc, y);
+        doc.font('Times-Bold').fontSize(10).text(`OVERALL PERCENTAGE : ${pct} %`, 70, y);
+        y += 20;
+      }
+    } else {
+      doc.font('Times-Roman').fontSize(10).text('NO MARKS DATA AVAILABLE', 70, y + 5);
+      y += 25;
     }
 
-    // --- College Choices ---
+    // ── COLLEGE CHOICES ──
+    y += 10;
     y = checkPage(doc, y);
-    doc.font('Times-Bold').fontSize(11).text('COLLEGE CHOICES', 70, y);
-    y += 15;
+    y = drawSectionHeader(doc, 'COLLEGE DETAILS', y);
+
+    // Header
+    y = checkPage(doc, y);
+    doc.rect(70, y, 60, 18).stroke();
+    doc.rect(130, y, 415, 18).stroke();
+    doc.font('Times-Bold').fontSize(8);
+    doc.text('CHOICES', 75, y + 5);
+    doc.text('COLLEGE SELECTED', 135, y + 5);
+    y += 18;
+
     try {
       let choices = [];
       const rawChoices = student.college_choices;
       if (rawChoices) {
         if (typeof rawChoices === 'string') {
           if (rawChoices.startsWith('[')) {
-            try {
-              choices = JSON.parse(rawChoices);
-            } catch (e) {
+            try { choices = JSON.parse(rawChoices); } catch (e) {
               choices = rawChoices.split(',').map(c => c.trim().replace(/^["']|["']$/g, ''));
             }
           } else {
@@ -250,18 +380,23 @@ const generateApplicationPDF = async (student, marks) => {
       
       if (filteredChoices.length > 0) {
         let collegeMap = {};
-        const [rows] = await db.query('SELECT ins_code, ins_name FROM institution_master WHERE ins_code IN (?)', [filteredChoices]);
-        rows.forEach(r => collegeMap[String(r.ins_code)] = r.ins_name);
+        const [rows] = await db.query('SELECT ins_code, ins_name, ins_city FROM institution_master WHERE ins_code IN (?)', [filteredChoices]);
+        rows.forEach(r => { collegeMap[String(r.ins_code)] = { name: r.ins_name, city: r.ins_city }; });
 
         filteredChoices.forEach((choice, i) => {
           y = checkPage(doc, y);
-          const collegeName = collegeMap[choice] || 'N/A';
-          doc.font('Times-Roman').fontSize(10).text(`${i + 1}. ${choice} - ${collegeName}`, 70, y);
-          y += 15;
+          const col = collegeMap[choice];
+          const collegeName = col ? `${choice} - ${col.name}${col.city ? `, ${col.city}` : ''}` : `${choice} - N/A`;
+          doc.rect(70, y, 60, 18).stroke();
+          doc.rect(130, y, 415, 18).stroke();
+          doc.font('Times-Roman').fontSize(8).text(`${i + 1}`, 85, y + 5);
+          doc.font('Times-Bold').fontSize(8).text(collegeName.toUpperCase(), 135, y + 5, { width: 405 });
+          y += 18;
         });
       } else {
-        doc.font('Times-Roman').fontSize(10).text('NO COLLEGES SELECTED', 70, y);
-        y += 15;
+        doc.rect(70, y, 475, 18).stroke();
+        doc.font('Times-Italic').fontSize(9).text('No choices selected', 75, y + 5);
+        y += 18;
       }
     } catch (e) {
       console.error('PDF College Error:', e);
@@ -269,11 +404,22 @@ const generateApplicationPDF = async (student, marks) => {
       y += 15;
     }
 
-    // --- Uploaded Documents Summary (Text Only) ---
+    // Hostel / Women's Choice
     y += 10;
     y = checkPage(doc, y);
-    doc.font('Times-Bold').fontSize(11).text('UPLOADED DOCUMENTS SUMMARY', 70, y);
+    doc.font('Times-Roman').fontSize(10).text('Hostel Facility Needed', 70, y);
+    doc.font('Times-Bold').text(':', 260, y);
+    doc.font('Times-Bold').text(String(student.hostel_choice || 'no').toUpperCase(), 280, y);
+    y += 16;
+    doc.font('Times-Roman').fontSize(10).text("Women's Only", 70, y);
+    doc.font('Times-Bold').text(':', 260, y);
+    doc.font('Times-Bold').text(String(student.womens_choice || 'no').toUpperCase(), 280, y);
     y += 20;
+
+    // ── UPLOADED DOCUMENTS SUMMARY ──
+    y += 10;
+    y = checkPage(doc, y);
+    y = drawSectionHeader(doc, 'UPLOADED DOCUMENTS SUMMARY', y);
 
     const docsToSummary = [
       { label: 'PHOTO', path: student.photo },
@@ -283,21 +429,42 @@ const generateApplicationPDF = async (student, marks) => {
       { label: 'EXPERIENCE CERTIFICATE', path: student.experience_certificate || student.experinece_certificate }
     ];
 
-    doc.rect(70, y, 475, (docsToSummary.length * 20) + 20).stroke();
-    doc.moveTo(345, y).lineTo(345, y + (docsToSummary.length * 20) + 20).stroke();
-    
+    // Header
+    y = checkPage(doc, y);
+    doc.rect(70, y, 237, 18).stroke();
+    doc.rect(307, y, 238, 18).stroke();
     doc.font('Times-Bold').fontSize(9);
     doc.text('DOCUMENT NAME', 75, y + 5);
-    doc.text('STATUS', 350, y + 5);
-    y += 20;
-    doc.moveTo(70, y).lineTo(545, y).stroke();
+    doc.text('STATUS', 312, y + 5);
+    y += 18;
 
     for (const d of docsToSummary) {
+      y = checkPage(doc, y);
+      doc.rect(70, y, 237, 18).stroke();
+      doc.rect(307, y, 238, 18).stroke();
       doc.font('Times-Roman').fontSize(9).text(d.label, 75, y + 5);
       const isUploaded = d.path && d.path.length > 5;
-      doc.font('Times-Bold').fontSize(9).fillColor(isUploaded ? 'green' : 'red').text(isUploaded ? 'UPLOADED' : 'NOT UPLOADED', 350, y + 5).fillColor('black');
-      y += 20;
-      doc.moveTo(70, y).lineTo(545, y).stroke();
+      doc.font('Times-Bold').fontSize(9).fillColor(isUploaded ? 'green' : 'red').text(isUploaded ? 'UPLOADED' : 'NOT UPLOADED', 312, y + 5).fillColor('black');
+      y += 18;
+    }
+
+    // ── PAYMENT RECEIPT ──
+    if (student.payment_id || student.payment_order_id || student.payment_amount) {
+      y += 15;
+      y = checkPage(doc, y);
+      y = drawSectionHeader(doc, 'PAYMENT RECEIPT', y);
+      y = drawTableRow2(doc, 'APPLICATION NO', student.application_no, y);
+      y = drawTableRow2(doc, 'CANDIDATE NAME', student.student_name, y);
+      y = drawTableRow2(doc, 'PAYMENT REQ. ID', student.payment_order_id, y);
+      y = drawTableRow2(doc, 'TRANSACTION ID', student.payment_id, y);
+      y = drawTableRow2(doc, 'TRANSACTION TIME', formatDateTime(student.payment_date), y);
+      y = drawTableRow2(doc, 'TRANSACTION AMOUNT', student.payment_amount ? `Rs. ${parseFloat(student.payment_amount).toFixed(2)}` : 'Rs. 0.00', y);
+
+      y += 10;
+      y = checkPage(doc, y);
+      doc.font('Times-Italic').fontSize(8).fillColor('#555')
+        .text('The validity of this receipt is subject to realization of the amount in the POLYTECHNIC CENTRE Account. This is a computer generated receipt and requires no signature. All kinds of refunds will be processed only by The Office of Secretary, POLYTECHNIC CENTRE, after notification in the POLYTECHNIC CENTRE portal.', 70, y, { width: 475 })
+        .fillColor('black');
     }
 
     addFooter(doc);
@@ -334,7 +501,7 @@ const generateReceiptPDF = async (student) => {
     y = drawRow(doc, 'CANDIDATE NAME', student.student_name, y);
     y = drawRow(doc, 'PAYMENT ORDER ID', student.payment_order_id, y);
     y = drawRow(doc, 'TRANSACTION ID', student.payment_id, y);
-    y = drawRow(doc, 'TRANSACTION DATE', student.payment_date, y);
+    y = drawRow(doc, 'TRANSACTION DATE', formatDateTime(student.payment_date), y);
     y = drawRow(doc, 'AMOUNT PAID', `Rs. ${student.payment_amount}`, y);
     y = drawRow(doc, 'STATUS', 'SUCCESSFUL', y);
 

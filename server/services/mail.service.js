@@ -5,7 +5,7 @@ const db = require('../config/db.config');
  * Send a single email.
  * Without SMTP_HOST → skips send, logs preview, returns { skipped: true }.
  */
-async function sendMail({ to, subject, text, html, attachments = [] }) {
+async function sendMail({ to, subject, text, html, attachments = [], studentId = null }) {
   const host = process.env.SMTP_HOST;
   if (!host) {
     const preview = (text || html || '').slice(0, 200);
@@ -47,8 +47,8 @@ async function sendMail({ to, subject, text, html, attachments = [] }) {
     // Log success to DB
     try {
       await db.query(
-        'INSERT INTO mail_logs (recipient_email, subject, status, error_message) VALUES (?, ?, ?, ?)',
-        [to, subject, 'SUCCESS', JSON.stringify(info)]
+        'INSERT INTO mail_logs (recipient_email, subject, status, error_message, student_id) VALUES (?, ?, ?, ?, ?)',
+        [to, subject, 'SUCCESS', JSON.stringify(info), studentId]
       );
     } catch (logErr) {
       console.error('[mail] Could not log success to DB:', logErr.message);
@@ -62,8 +62,8 @@ async function sendMail({ to, subject, text, html, attachments = [] }) {
     // Log failure to DB
     try {
       await db.query(
-        'INSERT INTO mail_logs (recipient_email, subject, status, error_message) VALUES (?, ?, ?, ?)',
-        [to, subject, 'FAILED', err.message]
+        'INSERT INTO mail_logs (recipient_email, subject, status, error_message, student_id) VALUES (?, ?, ?, ?, ?)',
+        [to, subject, 'FAILED', err.message, studentId]
       );
     } catch (logErr) {
       console.error('[mail] Could not log failure to DB:', logErr.message);

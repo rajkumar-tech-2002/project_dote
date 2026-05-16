@@ -1,8 +1,9 @@
-import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState, useRef } from 'react';
 import axios from 'axios';
 import MainLayout from '../../components/layout/MainLayout';
-import { CheckCircle2, XCircle, ArrowRight, RefreshCcw, Clock } from 'lucide-react';
+import { CheckCircle2, XCircle, ArrowRight, RefreshCcw, Clock, Download } from 'lucide-react';
+import { downloadOfficialPDF } from '../../utils/pdfDownload';
 
 const PaymentStatus = () => {
   const location = useLocation();
@@ -23,7 +24,7 @@ const PaymentStatus = () => {
   const [trackingId, setTrackingId] = useState(initialTrackingId);
   const [isChecking, setIsChecking] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [countdown, setCountdown] = useState(5);
+  const [countdown, setCountdown] = useState(15);
 
   const isSuccess = status === 'Success' || status === 'Successful';
   const isAwaited = status === 'Awaited' || status === 'Pending';
@@ -60,6 +61,19 @@ const PaymentStatus = () => {
     }
   };
 
+  // Auto-download PDF on success (once)
+  const downloadTriggered = useRef(false);
+  useEffect(() => {
+    if (isSuccess && appNo && !downloadTriggered.current) {
+      downloadTriggered.current = true;
+      // Small delay to let the page render first
+      const t = setTimeout(() => {
+        downloadOfficialPDF(appNo).catch(err => console.error('[Auto PDF Download]', err));
+      }, 1500);
+      return () => clearTimeout(t);
+    }
+  }, [isSuccess, appNo]);
+
   // Auto-redirect on success
   useEffect(() => {
     let timer;
@@ -68,7 +82,7 @@ const PaymentStatus = () => {
         setCountdown((prev) => {
           if (prev <= 1) {
             clearInterval(timer);
-            navigate('/student/apply', { replace: true, state: null });
+            navigate('/student/my-application', { replace: true, state: null });
             return 0;
           }
           return prev - 1;
@@ -128,12 +142,20 @@ const PaymentStatus = () => {
 
             <div className="flex gap-4 justify-center mt-8">
               {isSuccess ? (
-                <button
-                  onClick={() => navigate('/student/apply', { replace: true, state: null })}
-                  className="bg-[#0a4d68] text-white px-6 py-3 rounded-xl font-bold uppercase tracking-wider text-sm flex items-center gap-2 hover:bg-[#063251] transition-colors"
-                >
-                  {isAddon ? 'Return to Home' : 'Return to Home'} <ArrowRight size={18} />
-                </button>
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <button
+                    onClick={() => navigate('/student/my-application', { replace: true, state: null })}
+                    className="bg-[#0a4d68] text-white px-6 py-3 rounded-xl font-bold uppercase tracking-wider text-sm flex items-center gap-2 hover:bg-[#063251] transition-colors"
+                  >
+                    {isAddon ? 'Return to Home' : 'Return to Home'} <ArrowRight size={18} />
+                  </button>
+                  <button
+                    onClick={() => downloadOfficialPDF(appNo)}
+                    className="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold uppercase tracking-wider text-sm flex items-center gap-2 hover:bg-emerald-700 transition-colors"
+                  >
+                    <Download size={18} /> Download Application PDF
+                  </button>
+                </div>
               ) : (
                 <div className="flex flex-col sm:flex-row gap-4">
                   {orderId && (

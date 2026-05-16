@@ -71,7 +71,8 @@ const sendConfirmationEmail = async (student, isPaid = false) => {
       to: student.email,
       subject,
       html,
-      attachments
+      attachments,
+      studentId: student.id
     });
 
     console.log(`[Notification Service] Confirmation email sent to ${student.email}`);
@@ -136,7 +137,7 @@ const sendStatusChangeEmail = async (student, status) => {
       </div>
     `;
 
-    await sendMail({ to: student.email, subject: cfg.subject, html });
+    await sendMail({ to: student.email, subject: cfg.subject, html, studentId: student.id });
     console.log(`[Notification Service] Status change email (${status}) sent to ${student.email}`);
   } catch (error) {
     console.error(`[Notification Service] Error sending status change email:`, error.message);
