@@ -205,7 +205,7 @@ exports.ccavCallback = async (req, res) => {
         // Row already exists from a prior non-reconciled attempt — update it
         await db.query(
           `UPDATE payment_transactions
-           SET gateway_status=?, tracking_id=?, amount=?, payment_method=?, card_name=?, raw_payload=?, updated_at=NOW()
+           SET gateway_status=?, tracking_id=?, amount=?, payment_method=?, card_name=?, raw_payload=?
            WHERE id=?`,
           [orderStatus, trackingId || null, amountNum, paymentMethod, data.card_name || null, raw, auditId]
         );
@@ -220,8 +220,7 @@ exports.ccavCallback = async (req, res) => {
              tracking_id     = COALESCE(VALUES(tracking_id), tracking_id),
              amount          = COALESCE(VALUES(amount), amount),
              payment_method  = COALESCE(VALUES(payment_method), payment_method),
-             raw_payload     = VALUES(raw_payload),
-             updated_at      = NOW()`,
+             raw_payload     = VALUES(raw_payload)`,
           [studentIdNum, orderId, trackingId || null, orderStatus, amountNum, data.currency || null, paymentMethod, data.card_name || null, raw]
         );
         auditId = insertRes && insertRes.insertId ? insertRes.insertId : null;
@@ -265,7 +264,7 @@ exports.ccavCallback = async (req, res) => {
         console.error(`❌ Insufficient amount! Expected minimum ${expected}, got ${receivedAmount}`);
         if (auditId) {
           await db.query(
-            'UPDATE payment_transactions SET gateway_status=?, updated_at=NOW() WHERE id=?',
+            'UPDATE payment_transactions SET gateway_status=? WHERE id=?',
             ['AmountMismatch', auditId]
           ).catch(e => console.error('Failed to mark AmountMismatch:', e.message));
         }
@@ -291,7 +290,7 @@ exports.ccavCallback = async (req, res) => {
           // Mark audit row reconciled for addon payment
           if (auditId) {
             await db.query(
-              'UPDATE payment_transactions SET reconciled=1, reconciled_at=NOW(), application_no=?, updated_at=NOW() WHERE id=?',
+              'UPDATE payment_transactions SET reconciled=1, reconciled_at=NOW(), application_no=? WHERE id=?',
               [student.application_no, auditId]
             ).catch(e => console.error('Failed to reconcile audit row (addon):', e.message));
           }
@@ -307,7 +306,7 @@ exports.ccavCallback = async (req, res) => {
           // Mark audit row reconciled with final application_no
           if (auditId) {
             await db.query(
-              'UPDATE payment_transactions SET reconciled=1, reconciled_at=NOW(), application_no=?, updated_at=NOW() WHERE id=?',
+              'UPDATE payment_transactions SET reconciled=1, reconciled_at=NOW(), application_no=? WHERE id=?',
               [appNo, auditId]
             ).catch(e => console.error('Failed to reconcile audit row:', e.message));
           }
@@ -333,7 +332,7 @@ exports.ccavCallback = async (req, res) => {
         // Mark audit row as unreconciled so admin can investigate
         if (auditId) {
           await db.query(
-            'UPDATE payment_transactions SET reconciled=0, updated_at=NOW() WHERE id=?',
+            'UPDATE payment_transactions SET reconciled=0 WHERE id=?',
             [auditId]
           ).catch(e => console.error('Failed to update audit row after submit failure:', e.message));
         }

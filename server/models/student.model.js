@@ -212,6 +212,16 @@ const Student = {
         [id]
       );
 
+      // ── Diagnostic: log DB state at entry so failures are visible in logs
+      console.log(`🔎 [submit] Current DB state for student ${id}:`, {
+        application_status:       existing ? existing.application_status : 'NOT FOUND',
+        application_no:           existing ? existing.application_no : null,
+        payment_id:               existing ? existing.payment_id : null,
+        payment_order_id:         existing ? existing.payment_order_id : null,
+        payment_amount:           existing ? existing.payment_amount : null,
+        payment_transaction_type: existing ? existing.payment_transaction_type : null,
+      });
+
       if (!existing) {
         throw new Error(`Student record not found for ID: ${id}`);
       }
@@ -254,27 +264,18 @@ const Student = {
       const oldOid = existing.payment_order_id;
       if (oldOid) {
         const oids = String(oldOid).split(',').map(s => s.trim()).filter(Boolean);
-        // If the order id is already present, only skip when the payment was actually applied
         if (orderId && oids.includes(String(orderId))) {
-          const paymentAlreadyApplied = (
-            (existing.payment_id && String(existing.payment_id).trim() !== '') ||
-            (existing.payment_amount && parseFloat(existing.payment_amount) > 0) ||
-            (existing.payment_transaction_type && String(existing.payment_transaction_type).trim() !== '') ||
-            existing.application_status === 'Submitted'
-          );
-          console.log('🔎 existing payment state:', {
-            payment_id: existing.payment_id,
-            payment_amount: existing.payment_amount,
-            payment_transaction_type: existing.payment_transaction_type,
-            application_status: existing.application_status
-          });
-          if (paymentAlreadyApplied) {
-            console.log(`⚠️ Order ${orderId} already processed (Idempotency). Skipping update.`);
+          // The ONLY reliable completion gate is application_status = 'Submitted'.
+          // Checking payment_id / payment_amount / payment_transaction_type causes false
+          // positives when a prior abandoned attempt left those fields partially filled.
+          if (existing.application_status === 'Submitted') {
+            console.log(`⚠️ Order ${orderId} — application already Submitted. Skipping update.`);
             await connection.commit();
             return appNo;
           }
-          // Order was initiated earlier but final payment fields aren't present — continue and do the update,
-          // keep existing order history as-is (do not append duplicate order id)
+          // Order was initiated earlier but not yet submitted — continue with the update.
+          // Keep existing order history, do not append duplicate order id.
+          console.log(`ℹ️ Order ${orderId} found in payment_order_id but not yet Submitted. Proceeding with update.`);
           finalOrderId = oldOid;
         } else if (orderId) {
           finalOrderId = oldOid ? `${oldOid},${orderId}` : orderId;
@@ -293,11 +294,31 @@ const Student = {
       if (oldType) finalTransType = `${oldType},${transType}`;
       if (oldDate) finalPayDate = `${oldDate},${formattedDate}`;
 
-      console.log('💾 Updating student_master...');
-      await connection.query(
+      // ── Diagnostic: log exactly what will be written
+      console.log(`💾 [submit] Writing to student_master:`, {
+        id,
+        appNo,
+        application_status:       'Submitted',
+        payment_id:               finalPaymentId || null,
+        payment_order_id:         finalOrderId   || null,
+        payment_amount:           finalAmount    || 0,
+        payment_transaction_type: finalTransType,
+        payment_date:             finalPayDate,
+      });
+
+      const [updateResult] = await connection.query(
         'UPDATE student_master SET application_no=?, application_status=?, payment_id=?, payment_order_id=?, payment_amount=?, payment_transaction_type=?, payment_date=? WHERE id=?',
         [appNo, 'Submitted', finalPaymentId || null, finalOrderId || null, finalAmount || 0, finalTransType, finalPayDate, id]
       );
+
+      // ── Critical check: if affectedRows = 0, the UPDATE silently did nothing
+      if (!updateResult || updateResult.affectedRows === 0) {
+        throw new Error(
+          `❌ student_master UPDATE affected 0 rows for student ${id}. ` +
+          `Possible cause: WHERE id=${id} matched no record, or a DB lock.`
+        );
+      }
+      console.log(`✅ [submit] student_master updated. affectedRows=${updateResult.affectedRows}, changedRows=${updateResult.changedRows}`);
 
       console.log('💾 Syncing mark_details...');
       try {
@@ -308,6 +329,24 @@ const Student = {
 
       await connection.commit();
       console.log('🏁 [TRANSACTION COMMIT] Student.submit successful');
+
+      // ── Post-commit verification: re-read from DB to confirm data landed
+      const [[saved]] = await db.query(
+        'SELECT application_no, application_status, payment_id, payment_amount, payment_transaction_type FROM student_master WHERE id=?',
+        [id]
+      );
+      if (!saved || saved.application_status !== 'Submitted') {
+        console.error(`❌ [submit] POST-COMMIT VERIFICATION FAILED for student ${id}!`, saved);
+        // Don't throw here — commit already happened — but log prominently
+      } else {
+        console.log(`✅ [submit] POST-COMMIT VERIFIED:`, {
+          application_no:     saved.application_no,
+          application_status: saved.application_status,
+          payment_id:         saved.payment_id,
+          payment_amount:     saved.payment_amount,
+        });
+      }
+
       return appNo;
     } catch (err) {
       if (connection) await connection.rollback();
