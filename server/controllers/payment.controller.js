@@ -151,6 +151,24 @@ exports.ccavCallback = async (req, res) => {
     const studentId = data.merchant_param1 || data.merchant_param_1 || '';
     const amount = data.amount || data.order_amt || data.order_amount || '';
 
+    // Insert audit row for callback (store raw payload and key fields)
+    let auditId = null;
+    try {
+      const raw = JSON.stringify(data);
+      const studentIdNum = studentId ? Number(studentId) : null;
+      const amountNum = amount ? parseFloat(amount) : null;
+      const paymentMethod = data.payment_mode || data.card_name || null;
+      const [insertRes] = await db.query(
+        `INSERT INTO payment_transactions (student_id, order_id, tracking_id, gateway_status, amount, currency, payment_method, card_name, raw_payload)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [studentIdNum, orderId, trackingId, orderStatus, amountNum, data.currency || null, paymentMethod, data.card_name || null, raw]
+      );
+      auditId = insertRes && insertRes.insertId ? insertRes.insertId : null;
+      console.log('Inserted payment_transactions id:', auditId);
+    } catch (auditErr) {
+      console.error('Failed to insert payment_transactions audit row:', auditErr);
+    }
+
     // ── Basic validation ──────────────────────────────────────────────────
     if (!orderId || !orderStatus) {
       console.error('Missing orderId or orderStatus in gateway response');
@@ -234,6 +252,15 @@ exports.ccavCallback = async (req, res) => {
           const appNo = await Student.submit(studentId, student.admission_type, trackingId, { orderId, amount: receivedAmount });
           console.log('✅ Application number assigned:', appNo);
 
+          // Mark audit row as reconciled
+          try {
+            if (auditId) {
+              await db.query('UPDATE payment_transactions SET reconciled=1, reconciled_at=NOW(), student_id=?, application_no=? WHERE id=?', [Number(studentId), appNo, auditId]);
+            }
+          } catch (upErr) {
+            console.error('Failed to mark audit row reconciled:', upErr);
+          }
+
           // Trigger SUCCESS Notifications (Non-blocking)
           const updatedStudent = await Student.findById(studentId);
           if (updatedStudent && updatedStudent.mobile) {
@@ -252,12 +279,21 @@ exports.ccavCallback = async (req, res) => {
       } catch (submitErr) {
         console.error('❌ STUDENT SUBMIT FAILED:', submitErr);
         console.error(submitErr.stack);
+        // Update audit row with failed reconciliation info
+        try {
+          if (auditId) {
+            await db.query('UPDATE payment_transactions SET gateway_status = ?, reconciled = 0 WHERE id = ?', [orderStatus, auditId]);
+          }
+        } catch (upErr) {
+          console.error('Failed to update audit row after submit failure:', upErr);
+        }
         return res.redirect(`${frontendUrl}/student/payment?error=Submission failed after payment. Please contact support. Tracking ID: ${trackingId}`);
       }
     }
 
     // Failed / Aborted / Cancelled
     console.warn(`Payment status: ${orderStatus} for student ${studentId}`);
+    // Ensure we have recorded the non-success status in audit row (already created above), nothing else to do.
     return res.redirect(
       `${frontendUrl}/student/payment-status?status=${orderStatus || 'Failed'}&orderId=${orderId}`
     );
