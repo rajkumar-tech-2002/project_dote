@@ -22,6 +22,19 @@ const HeroSection = () => {
 
           {/* Left: Content Area */}
           <div className="space-y-8">
+            {/* Payment Query Marquee */}
+            <div className="w-full overflow-hidden">
+              <marquee
+                className="text-lg md:text-xl font-black text-black"
+                direction="left"
+                scrollamount="6"
+                onMouseEnter={(e) => e.target.stop()}
+                onMouseLeave={(e) => e.target.start()}
+              >
+                FOR PAYMENT RELATED QUERIES PLEASE CONTACT 7418312307
+              </marquee>
+            </div>
+
             <div className="flex flex-wrap gap-3">
               <div className="inline-flex items-center gap-3 bg-blue-50 border border-blue-100 px-4 py-1.5 rounded-full shadow-sm">
                 <span className="flex h-2 w-2">
@@ -32,8 +45,8 @@ const HeroSection = () => {
                   Admissions 2026-27 • Live Now
                 </span>
               </div>
-              
-              <button 
+
+              <button
                 onClick={() => navigate('/quick-links')}
                 className="inline-flex items-center gap-2 bg-amber-50 border border-amber-200 px-4 py-1.5 rounded-full shadow-sm hover:bg-amber-100 transition-colors group"
               >
