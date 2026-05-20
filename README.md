@@ -258,18 +258,6 @@ erDiagram
 
 ---
 
-## 📸 Screenshots
-
-| Landing Page | Application Form |
-| :---: | :---: |
-| ![Landing Page](https://via.placeholder.com/400x250?text=Landing+Page) | ![Application Form](https://via.placeholder.com/400x250?text=Application+Form) |
-
-| Admin Dashboard | PDF Report |
-| :---: | :---: |
-| ![Admin](https://via.placeholder.com/400x250?text=Admin+Dashboard) | ![PDF](https://via.placeholder.com/400x250?text=PDF+Report) |
-
----
-
 ## 🧹 Project Optimization Report
 
 ### ✅ Improvements Made
